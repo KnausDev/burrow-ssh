@@ -14,7 +14,7 @@ use crate::{
         IFallbackCommandItem, IIconInfo, INotifyItemsChanged, INotifyItemsChanged_Impl,
         INotifyPropChanged, INotifyPropChanged_Impl,
     },
-    item::{Action, ActionCommand, ActionItem, Place},
+    item::{Action, ActionItem, Place},
     page::{self, TunnelPage},
     parts::{self, Icon, ItemsHandler, PropHandler},
 };
@@ -48,9 +48,13 @@ impl Provider {
         vec![Shortcut::item(self.palette.to_interface(), NAME)]
     }
 
-    /// All tunnels together, and each one for those who want only some.
+    /// The window of the app, a switch for every tunnel in one strip, and the
+    /// same switches one by one.
     fn bands(&self) -> Vec<ICommandItem> {
-        let mut bands = vec![Shortcut::item(self.dock.to_interface(), NAME)];
+        let mut bands = vec![
+            ActionItem(Action::ToggleAppHere).into(),
+            Shortcut::item(self.dock.to_interface(), "All switches"),
+        ];
         bands.extend(self.dock.items().iter().map(|item| item.to_interface()));
         bands
     }
@@ -60,8 +64,6 @@ impl Provider {
         let mut items = self.top_level();
         items.extend(self.bands());
         items.extend(self.palette.items().iter().map(|item| item.to_interface()));
-        // "Open SSH Tunnel Manager" is too long for a button of the Dock.
-        items.push(Shortcut::item(ActionCommand(Action::OpenApp).into(), ""));
         items.push(ActionItem(Action::StopAll).into());
         items.into_iter().find(|item| {
             let own = item.Command().and_then(|command| command.Id());
@@ -156,7 +158,7 @@ impl IClosable_Impl for Provider_Impl {
     }
 }
 
-/// Opens a page or the app under our short name. Always looks the same.
+/// Opens a page under our short name. Always looks the same.
 #[implement(ICommandItem, INotifyPropChanged)]
 struct Shortcut {
     command: ICommand,
@@ -239,7 +241,10 @@ mod tests {
         let top = palette.TopLevelCommands().unwrap();
         assert_eq!(titles(&top), ["SSH Tunnels"]);
         let bands = palette.GetDockBands().unwrap();
-        assert_eq!(titles(&bands), ["SSH Tunnels", "Postgres", "Web"]);
+        assert_eq!(
+            titles(&bands),
+            ["SSH Tunnels", "SSH Tunnels", "Postgres", "Web"]
+        );
 
         let page = top[0].as_ref().unwrap().Command().unwrap();
         let rows = page.cast::<IListPage>().unwrap().GetItems().unwrap();
@@ -251,7 +256,7 @@ mod tests {
         assert!(position("bastion") < position("db:5432"));
         assert_eq!(rows.len(), 4);
 
-        let strip = bands[0].as_ref().unwrap().Command().unwrap();
+        let strip = bands[1].as_ref().unwrap().Command().unwrap();
         let strip = strip.cast::<IListPage>().unwrap().GetItems().unwrap();
         assert_eq!(strip.len(), 2);
     }

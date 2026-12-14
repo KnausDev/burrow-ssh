@@ -27,10 +27,10 @@ use ssh_tunnel_manager::{
 };
 
 use self::{form::Form, list::List, tray::Tray};
-use crate::system::{self, instance::Instance, notification};
+use crate::system::{self, Point, instance::Instance, notification};
 
 const SIZE: Vec2 = Vec2::new(780.0, 520.0);
-/// Distance from the taskbar and the edge of the screen.
+/// Distance from the taskbar, the Dock and the edge of the screen.
 const MARGIN: f32 = 12.0;
 const OUT_OF_SIGHT: Pos2 = Pos2::new(-20_000.0, -20_000.0);
 
@@ -39,6 +39,7 @@ const OUT_OF_SIGHT: Pos2 = Pos2::new(-20_000.0, -20_000.0);
 enum Request {
     /// Open the window, or close it.
     Toggle,
+    ToggleAtPointer,
     Show,
     Switch {
         name: String,
@@ -196,14 +197,14 @@ impl App {
         })
     }
 
-    fn show(&mut self, ctx: &egui::Context) {
+    /// Opens the window next to the tray, or around the given point.
+    fn show(&mut self, ctx: &egui::Context, around: Option<Point>) {
         // The file may have changed since the window was last open.
         self.hosts = folders::ssh_config()
             .map(|path| ssh_config::load(&path))
             .unwrap_or_default();
-        if let Some((right, bottom)) = system::tray_corner() {
-            let corner = Pos2::new(right as f32, bottom as f32) / ctx.pixels_per_point();
-            let position = corner - SIZE - Vec2::splat(MARGIN);
+        if let Some((x, y)) = system::place(SIZE.into(), MARGIN, around) {
+            let position = Pos2::new(x as f32, y as f32) / ctx.pixels_per_point();
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(position));
         }
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
@@ -220,15 +221,16 @@ impl App {
     }
 
     fn handle_request(&mut self, ctx: &egui::Context, request: Request) {
-        // Clicking the tray icon takes the focus, which hides the window before
+        // Clicking the tray icon or the Dock takes the focus, which hides the window before
         // the click arrives. That click meant "close".
         let just_hidden = self
             .hidden_at
             .is_some_and(|at| at.elapsed() < Duration::from_millis(400));
         match request {
-            Request::Toggle if self.visible => self.hide(ctx),
-            Request::Toggle if just_hidden => {}
-            Request::Toggle | Request::Show => self.show(ctx),
+            Request::Toggle | Request::ToggleAtPointer if self.visible => self.hide(ctx),
+            Request::Toggle | Request::ToggleAtPointer if just_hidden => {}
+            Request::Toggle | Request::Show => self.show(ctx, None),
+            Request::ToggleAtPointer => self.show(ctx, system::pointer()),
             Request::Switch { name, on } => self.switch(&name, on),
             Request::StopAll => self.manager.turn_all_off(),
             Request::Quit => self.quit(ctx),
@@ -328,6 +330,7 @@ fn serve_others(requests: &Requests) -> io::Result<Server> {
             Command::Switch { name, on } => Request::Switch { name, on },
             Command::StopAll => Request::StopAll,
             Command::Show => Request::Show,
+            Command::ToggleAtPointer => Request::ToggleAtPointer,
             Command::Watch => return,
         };
         requests.send(request);

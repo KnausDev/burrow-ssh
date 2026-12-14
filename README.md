@@ -24,6 +24,8 @@ Needs Rust with the MSVC toolchain and the Windows OpenSSH client.
 cargo build --release
 ```
 
+A debug build can run at the same time as the release one. Give it its own data with the variable `SSH_TUNNEL_MANAGER_DIR`.
+
 The program is `target\release\ssh-tunnel-manager.exe`. A click on its tray icon opens the window, a right click the menu.
 
 ## Command Palette and its Dock
@@ -34,7 +36,13 @@ With [PowerToys Command Palette](https://learn.microsoft.com/windows/powertoys/c
 2. Turn on Developer Mode in Windows settings. The extension is not signed, and Windows refuses it otherwise.
 3. Run `command-palette\install.ps1` in PowerShell 7.
 
-In the palette, look for "SSH Tunnels". In the Dock, choose to edit it and add "SSH Tunnels" for all tunnels, or a single one by its name. A click turns a tunnel on or off.
+In the palette, look for "SSH Tunnels". A row shows how a tunnel connects, and Enter turns it on or off.
+
+In the Dock, choose to edit it and add what you like:
+
+- **SSH Tunnels** opens the window of the app right at the button. A second click closes it.
+- **SSH Tunnels, All switches** has a button for every tunnel.
+- **A tunnel by its name** is just that one button.
 
 `Get-AppxPackage KnausDev.SshTunnelManager.CommandPalette | Remove-AppxPackage` removes the extension.
 

@@ -22,11 +22,17 @@ pub struct Instance(OwnedHandle);
 
 impl Instance {
     pub fn acquire() -> anyhow::Result<Option<Self>> {
+        // A debug build can run next to the copy that is in daily use.
+        let name = if cfg!(debug_assertions) {
+            w!(r"Local\KnausDev.SshTunnelManager.Debug")
+        } else {
+            w!(r"Local\KnausDev.SshTunnelManager")
+        };
         // SAFETY: the handle is fresh, so `OwnedHandle` is its only owner. The
         // last error is read right after the call that sets it.
         let (event, exists) = unsafe {
-            let raw = CreateEventW(None, false, false, w!(r"Local\KnausDev.SshTunnelManager"))
-                .context("can't check for a running copy")?;
+            let raw =
+                CreateEventW(None, false, false, name).context("can't check for a running copy")?;
             let exists = GetLastError() == ERROR_ALREADY_EXISTS;
             (OwnedHandle::from_raw_handle(raw.0), exists)
         };

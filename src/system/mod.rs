@@ -13,10 +13,13 @@ use tracing_appender::{
 };
 use windows::{
     Win32::{
-        Foundation::RECT,
-        UI::WindowsAndMessaging::{
-            ASFW_ANY, AllowSetForegroundWindow, MB_ICONERROR, MB_OK, MessageBoxW, SPI_GETWORKAREA,
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+        Foundation::POINT,
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
+        UI::{
+            HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
+            WindowsAndMessaging::{
+                ASFW_ANY, AllowSetForegroundWindow, GetCursorPos, MB_ICONERROR, MB_OK, MessageBoxW,
+            },
         },
     },
     core::{HSTRING, w},
@@ -61,19 +64,68 @@ pub fn let_dialogs_come_forward() {
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
-/// The bottom right corner of the primary screen without the taskbar, in
-/// physical pixels.
-pub fn tray_corner() -> Option<(i32, i32)> {
-    let mut area = RECT::default();
-    // SAFETY: for this action Windows writes one RECT, which `area` is.
+/// A point of the screen in physical pixels.
+pub type Point = (i32, i32);
+
+pub fn pointer() -> Option<Point> {
+    let mut point = POINT::default();
+    // SAFETY: `point` is valid for the whole call.
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    Some((point.x, point.y))
+}
+
+/// Where to put the top left corner of a window, so that all of it is visible
+/// and its middle is as close to `around` as possible. Without `around` the
+/// window goes next to the tray. `size` and `margin` are for a screen without
+/// scaling, and the taskbar and the Dock stay free.
+pub fn place(size: (f32, f32), margin: f32, around: Option<Point>) -> Option<Point> {
+    let point = around.map_or_else(POINT::default, |(x, y)| POINT { x, y });
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut dpi, mut same_dpi) = (0, 0);
+    // SAFETY: all pointers are to locals that outlive the calls.
     unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut area).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info).ok().ok()?;
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same_dpi).ok()?;
     }
-    .ok()?;
-    Some((area.right, area.bottom))
+    let free = info.rcWork;
+    let scaled = |length: f32| (length * dpi as f32 / 96.0).round() as i32;
+    let (width, height, margin) = (scaled(size.0), scaled(size.1), scaled(margin));
+    let (x, y) = around.unwrap_or((free.right, free.bottom));
+    Some((
+        fit(
+            x - width / 2,
+            width,
+            free.left + margin,
+            free.right - margin,
+        ),
+        fit(
+            y - height / 2,
+            height,
+            free.top + margin,
+            free.bottom - margin,
+        ),
+    ))
+}
+
+/// Moves `start` so that `length` fits between `low` and `high`. If it is too
+/// long, the beginning is what stays visible.
+fn fit(start: i32, length: i32, low: i32, high: i32) -> i32 {
+    start.min(high - length).max(low)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_stay_on_the_screen() {
+        assert_eq!(fit(400, 100, 0, 1000), 400);
+        assert_eq!(fit(-50, 100, 0, 1000), 0);
+        assert_eq!(fit(950, 100, 0, 1000), 900);
+        assert_eq!(fit(50, 2000, 0, 1000), 0);
+    }
 }

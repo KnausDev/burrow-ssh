@@ -226,6 +226,8 @@ impl IDetails_Impl for Route_Impl {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     OpenApp,
+    /// Open the window where the mouse is, which is at the button in the Dock.
+    ToggleAppHere,
     StopAll,
 }
 
@@ -233,6 +235,7 @@ impl Action {
     fn name(self) -> HSTRING {
         match self {
             Self::OpenApp => "Open SSH Tunnel Manager",
+            Self::ToggleAppHere => "SSH Tunnels",
             Self::StopAll => "Turn all tunnels off",
         }
         .into()
@@ -240,7 +243,7 @@ impl Action {
 
     fn icon(self) -> IIconInfo {
         match self {
-            Self::OpenApp => Icon::app(),
+            Self::OpenApp | Self::ToggleAppHere => Icon::app(),
             // PowerButton
             Self::StopAll => Icon::symbol("\u{E7E8}"),
         }
@@ -248,7 +251,7 @@ impl Action {
 }
 
 #[implement(IInvokableCommand, ICommand, INotifyPropChanged)]
-pub struct ActionCommand(pub Action);
+struct ActionCommand(Action);
 
 impl ICommand_Impl for ActionCommand_Impl {
     fn Name(&self) -> Result<HSTRING> {
@@ -257,7 +260,8 @@ impl ICommand_Impl for ActionCommand_Impl {
 
     fn Id(&self) -> Result<HSTRING> {
         Ok(match self.0 {
-            Action::OpenApp => "ssh-tunnel-manager.open",
+            // One command that behaves differently once it is in the Dock.
+            Action::OpenApp | Action::ToggleAppHere => "ssh-tunnel-manager.open",
             Action::StopAll => "ssh-tunnel-manager.stop-all",
         }
         .into())
@@ -272,6 +276,8 @@ impl IInvokableCommand_Impl for ActionCommand_Impl {
     fn Invoke(&self, _sender: Ref<IInspectable>) -> Result<ICommandResult> {
         Ok(match self.0 {
             Action::OpenApp => run(Command::Show, Outcome::dismiss()),
+            // Dismissing would give the focus to another window, which closes ours.
+            Action::ToggleAppHere => run(Command::ToggleAtPointer, Outcome::stay()),
             Action::StopAll => run(Command::StopAll, Outcome::stay()),
         })
     }

@@ -47,6 +47,9 @@ use crate::{
 
 const PIPE: &str = if cfg!(test) {
     r"\\.\pipe\KnausDev.SshTunnelManager.Test"
+} else if cfg!(debug_assertions) {
+    // Doesn't meet the copy that is in daily use.
+    r"\\.\pipe\KnausDev.SshTunnelManager.Debug"
 } else {
     r"\\.\pipe\KnausDev.SshTunnelManager"
 };
@@ -63,8 +66,10 @@ pub enum Command {
         on: bool,
     },
     StopAll,
-    /// Open the window.
+    /// Open the window next to the tray.
     Show,
+    /// Open the window at the mouse pointer, or close it.
+    ToggleAtPointer,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
