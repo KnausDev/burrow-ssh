@@ -33,6 +33,8 @@ const SIZE: Vec2 = Vec2::new(780.0, 520.0);
 /// Distance from the taskbar, the Dock and the edge of the screen.
 const MARGIN: f32 = 12.0;
 const OUT_OF_SIGHT: Pos2 = Pos2::new(-20_000.0, -20_000.0);
+/// How long to undo that eframe shows the window at the start.
+const STARTING_FRAMES: u64 = 3;
 
 /// Requests that come from outside the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -370,7 +372,11 @@ impl eframe::App for App {
             self.hide(&ctx);
         }
         if !self.visible {
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            // This also runs while the window is hidden, and a command asks for
+            // another frame. Sent every time, it would never let the app sleep.
+            if ctx.cumulative_frame_nr() < STARTING_FRAMES {
+                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            }
         } else {
             match focused {
                 Some(true) => self.had_focus = true,
