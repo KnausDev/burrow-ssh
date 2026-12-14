@@ -150,25 +150,29 @@ mod tests {
             name: "t".into(),
             local_port: 15432,
             via: via.iter().map(|hop| hop.parse().unwrap()).collect(),
-            to: "10.0.0.5:5432".parse().unwrap(),
+            to: "192.0.2.5:5432".parse().unwrap(),
         }
     }
 
     #[test]
     fn single_hop_has_no_jump() {
-        let args = arguments(&tunnel(&["mac"]));
+        let args = arguments(&tunnel(&["bastion"]));
         assert!(!args.contains(&"-J".to_owned()));
         assert!(args.ends_with(&[
             "-L".into(),
-            "127.0.0.1:15432:10.0.0.5:5432".into(),
-            "mac".into()
+            "127.0.0.1:15432:192.0.2.5:5432".into(),
+            "bastion".into()
         ]));
     }
 
     #[test]
     fn hops_before_the_last_become_jumps() {
-        let args = arguments(&tunnel(&["mac", "a@b:2222", "c@d:22"]));
-        assert!(args.ends_with(&["-J".into(), "mac,a@b:2222".into(), "ssh://c@d:22".into()]));
+        let args = arguments(&tunnel(&["bastion", "a@b:2222", "c@d:22"]));
+        assert!(args.ends_with(&[
+            "-J".into(),
+            "bastion,a@b:2222".into(),
+            "ssh://c@d:22".into()
+        ]));
     }
 
     #[test]

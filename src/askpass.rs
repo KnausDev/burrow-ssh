@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn only_passwords_and_passphrases_can_be_remembered() {
-        assert_eq!(classify("bob@10.0.0.1's password: "), Question::Secret);
+        assert_eq!(classify("bob@192.0.2.1's password: "), Question::Secret);
         assert_eq!(
             classify("Enter passphrase for key 'C:\\Users\\bob/.ssh/id': "),
             Question::Secret

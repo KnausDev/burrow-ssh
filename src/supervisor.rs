@@ -42,12 +42,6 @@ pub enum Status {
     Failed(Failure),
 }
 
-#[derive(Debug)]
-pub struct Event {
-    pub tunnel: String,
-    pub status: Status,
-}
-
 /// The programs a tunnel needs.
 #[derive(Debug, Clone)]
 pub struct Programs {
@@ -73,13 +67,13 @@ impl Supervisor {
         tunnel: Tunnel,
         programs: Programs,
         prompt: Prompt,
-        events: Sender<Event>,
+        on_status: impl Fn(Status) + Send + 'static,
     ) -> std::io::Result<Self> {
         let (inbox, messages) = mpsc::channel();
         let worker = Worker {
             tunnel,
             programs,
-            events,
+            on_status,
             messages,
             inbox: inbox.clone(),
         };
@@ -108,15 +102,15 @@ enum Outcome {
     Ended { failure: Failure, was_on: bool },
 }
 
-struct Worker {
+struct Worker<F> {
     tunnel: Tunnel,
     programs: Programs,
-    events: Sender<Event>,
+    on_status: F,
     messages: Receiver<Message>,
     inbox: Sender<Message>,
 }
 
-impl Worker {
+impl<F: Fn(Status)> Worker<F> {
     fn run(self, first_prompt: Prompt) {
         let mut prompt = first_prompt;
         let mut ever_on = false;
@@ -227,33 +221,44 @@ impl Worker {
                         warning: Some(reason),
                     });
                 }
-                // The first cause that needs the user wins: ssh follows it with
-                // generic lines about the closed connection.
+                // Before the tunnel is up, the only destination is the next host.
+                Some(Signal::DestinationFailed(reason)) => {
+                    let reason = format!("Next host: {reason}");
+                    failure.get_or_insert(Failure::Network(reason));
+                }
+                // The first cause wins, because ssh follows it with generic
+                // lines about the closed connection. One that needs the user
+                // matters more.
                 Some(Signal::Failed(new)) => {
-                    if !failure.as_ref().is_some_and(Failure::needs_user) {
+                    if failure
+                        .as_ref()
+                        .is_none_or(|old| !old.needs_user() && new.needs_user())
+                    {
                         failure = Some(new);
                     }
                 }
-                Some(Signal::SessionOpen | Signal::DestinationFailed(_)) | None => {}
+                Some(Signal::SessionOpen) | None => {}
             }
             if !line.starts_with("debug1: ") {
                 tracing::info!(tunnel = %self.tunnel.name, "{line}");
-                last_line = Some(line);
+                // With -v ssh also reports progress, which explains no failure.
+                let is_progress = ["Authenticated to ", "OpenSSH_", "Transferred: "]
+                    .iter()
+                    .any(|start| line.starts_with(start));
+                if !is_progress {
+                    last_line = Some(line);
+                }
             }
         }
         let failure = failure
             .or_else(|| last_line.map(Failure::Other))
-            .unwrap_or_else(|| Failure::Other("ssh ended without an error".to_owned()));
+            .unwrap_or_else(|| Failure::Network("Connection lost".to_owned()));
         Outcome::Ended { failure, was_on }
     }
 
     fn report(&self, status: Status) {
         tracing::info!(tunnel = %self.tunnel.name, ?status, "status");
-        // Without a listener the app is shutting down.
-        let _ = self.events.send(Event {
-            tunnel: self.tunnel.name.clone(),
-            status,
-        });
+        (self.on_status)(status);
     }
 }
 

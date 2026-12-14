@@ -37,22 +37,27 @@ fn main() -> anyhow::Result<()> {
     let running: Vec<Supervisor> = Config::load(Path::new(&path))?
         .tunnels
         .into_iter()
-        .map(|t| Supervisor::start(t, programs.clone(), prompt, events.clone()))
+        .map(|t| {
+            let (events, name) = (events.clone(), t.name.clone());
+            Supervisor::start(t, programs.clone(), prompt, move |status| {
+                let _ = events.send((name.clone(), status));
+            })
+        })
         .collect::<Result<_, _>>()?;
     let start = Instant::now();
     while let Some(left) = Duration::from_secs(seconds).checked_sub(start.elapsed()) {
-        if let Ok(event) = inbox.recv_timeout(left) {
+        if let Ok((name, status)) = inbox.recv_timeout(left) {
             println!(
                 "{:5.1}s {:10} {:?}",
                 start.elapsed().as_secs_f32(),
-                event.tunnel,
-                event.status
+                name,
+                status
             );
         }
     }
     drop(running);
-    for event in inbox.try_iter() {
-        println!("stop   {:10} {:?}", event.tunnel, event.status);
+    for (name, status) in inbox.try_iter() {
+        println!("stop   {:10} {:?}", name, status);
     }
     Ok(())
 }
