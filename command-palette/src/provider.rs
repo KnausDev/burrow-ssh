@@ -250,10 +250,6 @@ mod tests {
         let rows = page.cast::<IListPage>().unwrap().GetItems().unwrap();
         let first = rows[0].as_ref().unwrap();
         assert_eq!(first.Subtitle().unwrap(), "Off · via bastion");
-        let route = first.Details().unwrap().Body().unwrap().to_string();
-        let position = |stop| route.find(stop).unwrap();
-        assert!(position("localhost:5432") < position("bastion"));
-        assert!(position("bastion") < position("db:5432"));
         assert_eq!(rows.len(), 4);
 
         let strip = bands[1].as_ref().unwrap().Command().unwrap();

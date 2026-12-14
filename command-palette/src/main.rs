@@ -6,6 +6,7 @@
 
 mod app;
 mod bindings;
+mod details;
 mod item;
 mod page;
 mod parts;

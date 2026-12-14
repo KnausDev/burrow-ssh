@@ -259,7 +259,8 @@ fn details(ui: &mut Ui, tunnel: &Tunnel, status: &Status, hosts: &[Host]) {
     );
     ui.add_space(12.0);
     let is_on = matches!(status, Status::On { .. });
-    route::show_tunnel(ui, tunnel, hosts, color(status), is_on);
+    let stops = ssh_tunnel_manager::route::of(tunnel, hosts);
+    route::show(ui, &stops, color(status), is_on);
 }
 
 fn footer(

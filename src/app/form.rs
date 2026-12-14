@@ -8,14 +8,14 @@ use eframe::egui::{
 };
 use ssh_tunnel_manager::{
     config::{Destination, Hop, Tunnel},
+    route::stops,
     ssh_config::Host,
 };
 
 use super::{
     Action,
     icons::{self, Icon},
-    route::Route,
-    theme,
+    route, theme,
 };
 
 const PORT_WIDTH: f32 = 100.0;
@@ -154,13 +154,10 @@ impl Form {
         ui.scope_builder(UiBuilder::new().max_rect(right), |ui| {
             ui.label(RichText::new("Route").font(theme::bold(18.0)));
             ui.add_space(12.0);
-            let route = Route {
-                local_port: &self.fields.local_port,
-                via: self.fields.hops().collect(),
-                host: &self.fields.host,
-                port: &self.fields.port,
-            };
-            route.show(ui, hosts, theme::GRAY, true);
+            let fields = &self.fields;
+            let via: Vec<_> = fields.hops().collect();
+            let stops = stops(&fields.local_port, &via, &fields.host, &fields.port, hosts);
+            route::show(ui, &stops, theme::GRAY, true);
         });
 
         if self.fields != before {

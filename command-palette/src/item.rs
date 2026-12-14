@@ -18,10 +18,11 @@ use crate::{
     app,
     bindings::{
         ICommand, ICommand_Impl, ICommandContextItem, ICommandContextItem_Impl, ICommandItem,
-        ICommandItem_Impl, ICommandResult, IContextItem, IContextItem_Impl, IDetails,
-        IDetails_Impl, IDetailsElement, IIconInfo, IInvokableCommand, IInvokableCommand_Impl,
-        IListItem, IListItem_Impl, INotifyPropChanged, INotifyPropChanged_Impl, ITag, KeyChord,
+        ICommandItem_Impl, ICommandResult, IContextItem, IContextItem_Impl, IDetails, IIconInfo,
+        IInvokableCommand, IInvokableCommand_Impl, IListItem, IListItem_Impl, INotifyPropChanged,
+        INotifyPropChanged_Impl, ITag, KeyChord,
     },
+    details::Details,
     parts::{self, Icon, Outcome, PropHandler},
 };
 
@@ -169,7 +170,7 @@ impl IListItem_Impl for TunnelItem_Impl {
     }
 
     fn Details(&self) -> Result<IDetails> {
-        Ok(Route(self.tunnel()).into())
+        Ok(Details(self.tunnel()).into())
     }
 
     fn Section(&self) -> Result<HSTRING> {
@@ -189,36 +190,6 @@ impl INotifyPropChanged_Impl for TunnelItem_Impl {
     fn RemovePropChanged(&self, token: i64) -> Result<()> {
         self.changed.remove(token);
         Ok(())
-    }
-}
-
-/// The whole way of a tunnel, next to the list.
-#[implement(IDetails)]
-struct Route(TunnelInfo);
-
-impl IDetails_Impl for Route_Impl {
-    fn HeroImage(&self) -> Result<IIconInfo> {
-        parts::none()
-    }
-
-    fn Title(&self) -> Result<HSTRING> {
-        Ok(self.0.name.as_str().into())
-    }
-
-    /// Markdown. Two spaces at the end of a line break it.
-    fn Body(&self) -> Result<HSTRING> {
-        let tunnel = &self.0;
-        let mut stops = vec![format!(
-            "`localhost:{}`  \nThis computer",
-            tunnel.local_port
-        )];
-        stops.extend(tunnel.via.iter().map(|hop| format!("`{hop}`  \nJump host")));
-        stops.push(format!("`{}`  \nDestination", tunnel.to));
-        Ok(format!("{}\n\n{}", tunnel.status, stops.join("\n\n↓\n\n")).into())
-    }
-
-    fn Metadata(&self) -> Result<Array<IDetailsElement>> {
-        Ok(parts::array(vec![]))
     }
 }
 

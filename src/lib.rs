@@ -8,6 +8,7 @@ pub mod folders;
 mod job;
 pub mod manager;
 pub mod remote;
+pub mod route;
 pub mod ssh;
 pub mod ssh_config;
 pub mod supervisor;
