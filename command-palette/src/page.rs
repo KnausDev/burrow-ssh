@@ -113,7 +113,7 @@ impl IListPage_Impl for TunnelPage_Impl {
     }
 
     fn ShowDetails(&self) -> Result<bool> {
-        Ok(false)
+        Ok(self.place == Place::Palette)
     }
 
     fn Filters(&self) -> Result<IFilters> {

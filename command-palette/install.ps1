@@ -25,4 +25,5 @@ Copy-Item (Join-Path $PSScriptRoot 'package\*') $package -Recurse -Force
 Copy-Item (Join-Path $PSScriptRoot 'metadata\*.winmd') $package -Force
 
 Add-AppxPackage -Register (Join-Path $package 'AppxManifest.xml')
-Write-Host 'Installed. Command Palette finds it by itself.'
+# What it already shows still points to the program that has just ended.
+Write-Host 'Installed. If Command Palette was open, run "Reload Command Palette extensions" in it.'

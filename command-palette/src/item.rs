@@ -6,7 +6,10 @@
 
 use std::sync::{PoisonError, RwLock};
 
-use ssh_tunnel_manager::remote::{Command, TunnelInfo};
+use ssh_tunnel_manager::{
+    remote::{Command, TunnelInfo},
+    supervisor::Light,
+};
 use windows_core::{
     Array, ComObject, Event, HSTRING, IInspectable, IUnknownImpl, Ref, Result, implement,
 };
@@ -15,14 +18,14 @@ use crate::{
     app,
     bindings::{
         ICommand, ICommand_Impl, ICommandContextItem, ICommandContextItem_Impl, ICommandItem,
-        ICommandItem_Impl, ICommandResult, IContextItem, IContextItem_Impl, IDetails, IIconInfo,
-        IInvokableCommand, IInvokableCommand_Impl, IListItem, IListItem_Impl, INotifyPropChanged,
-        INotifyPropChanged_Impl, ITag, KeyChord,
+        ICommandItem_Impl, ICommandResult, IContextItem, IContextItem_Impl, IDetails,
+        IDetails_Impl, IDetailsElement, IIconInfo, IInvokableCommand, IInvokableCommand_Impl,
+        IListItem, IListItem_Impl, INotifyPropChanged, INotifyPropChanged_Impl, ITag, KeyChord,
     },
     parts::{self, Icon, Outcome, PropHandler},
 };
 
-/// The Dock has room for a few words, a row of the palette for the whole route.
+/// The Dock has room for a few words only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     Palette,
@@ -119,7 +122,7 @@ impl TunnelItem_Impl {
         let switch: IInspectable = self.switch.to_interface();
         parts::raise_changed(&self.switch.changed, &switch, &["Name", "Icon"]);
         let row: IInspectable = self.to_interface();
-        parts::raise_changed(&self.changed, &row, &["Subtitle", "Icon"]);
+        parts::raise_changed(&self.changed, &row, &["Subtitle", "Icon", "Details"]);
     }
 }
 
@@ -145,15 +148,18 @@ impl ICommandItem_Impl for TunnelItem_Impl {
 
     fn Subtitle(&self) -> Result<HSTRING> {
         let tunnel = self.tunnel();
-        Ok(match self.switch.place {
-            Place::Dock => tunnel.status.into(),
-            Place::Palette => {
-                let mut route = vec![format!("localhost:{}", tunnel.local_port)];
-                route.extend(tunnel.via);
-                route.push(tunnel.to);
-                format!("{} · {}", tunnel.status, route.join(" → ")).into()
-            }
-        })
+        let via = if tunnel.via.is_empty() {
+            "direct".to_owned()
+        } else {
+            format!("via {}", tunnel.via.join(" → "))
+        };
+        Ok(match (self.switch.place, tunnel.light) {
+            // There the dot says as much, and the room is for the way.
+            (Place::Dock, Light::On | Light::Off) => via,
+            (Place::Dock, _) => tunnel.status,
+            (Place::Palette, _) => format!("{} · {via}", tunnel.status),
+        }
+        .into())
     }
 }
 
@@ -163,7 +169,7 @@ impl IListItem_Impl for TunnelItem_Impl {
     }
 
     fn Details(&self) -> Result<IDetails> {
-        parts::none()
+        Ok(Route(self.tunnel()).into())
     }
 
     fn Section(&self) -> Result<HSTRING> {
@@ -183,6 +189,36 @@ impl INotifyPropChanged_Impl for TunnelItem_Impl {
     fn RemovePropChanged(&self, token: i64) -> Result<()> {
         self.changed.remove(token);
         Ok(())
+    }
+}
+
+/// The whole way of a tunnel, next to the list.
+#[implement(IDetails)]
+struct Route(TunnelInfo);
+
+impl IDetails_Impl for Route_Impl {
+    fn HeroImage(&self) -> Result<IIconInfo> {
+        parts::none()
+    }
+
+    fn Title(&self) -> Result<HSTRING> {
+        Ok(self.0.name.as_str().into())
+    }
+
+    /// Markdown. Two spaces at the end of a line break it.
+    fn Body(&self) -> Result<HSTRING> {
+        let tunnel = &self.0;
+        let mut stops = vec![format!(
+            "`localhost:{}`  \nThis computer",
+            tunnel.local_port
+        )];
+        stops.extend(tunnel.via.iter().map(|hop| format!("`{hop}`  \nJump host")));
+        stops.push(format!("`{}`  \nDestination", tunnel.to));
+        Ok(format!("{}\n\n{}", tunnel.status, stops.join("\n\n↓\n\n")).into())
+    }
+
+    fn Metadata(&self) -> Result<Array<IDetailsElement>> {
+        Ok(parts::array(vec![]))
     }
 }
 

@@ -234,10 +234,11 @@ mod tests {
         let page = top[0].as_ref().unwrap().Command().unwrap();
         let rows = page.cast::<IListPage>().unwrap().GetItems().unwrap();
         let first = rows[0].as_ref().unwrap();
-        assert_eq!(
-            first.Subtitle().unwrap(),
-            "Off · localhost:5432 → bastion → db:5432"
-        );
+        assert_eq!(first.Subtitle().unwrap(), "Off · via bastion");
+        let route = first.Details().unwrap().Body().unwrap().to_string();
+        let position = |stop| route.find(stop).unwrap();
+        assert!(position("localhost:5432") < position("bastion"));
+        assert!(position("bastion") < position("db:5432"));
         assert_eq!(rows.len(), 4);
 
         let strip = bands[0].as_ref().unwrap().Command().unwrap();
@@ -271,8 +272,11 @@ mod tests {
         provider.update(&Snapshot {
             tunnels: vec![tunnel("Postgres", true), tunnel("New", false)],
         });
-        assert_eq!(changes.try_iter().collect::<Vec<_>>(), ["Subtitle", "Icon"]);
-        assert_eq!(pinned.Subtitle().unwrap(), "On");
+        assert_eq!(
+            changes.try_iter().collect::<Vec<_>>(),
+            ["Subtitle", "Icon", "Details"]
+        );
+        assert_eq!(pinned.Subtitle().unwrap(), "via bastion");
         assert_eq!(command.Name().unwrap(), "Turn off");
         assert!(palette.GetCommandItem(&"unknown".into()).is_err());
     }
