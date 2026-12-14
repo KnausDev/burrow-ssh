@@ -12,9 +12,14 @@ mod parts;
 mod provider;
 mod server;
 
-use std::process::ExitCode;
+use std::{env, process::ExitCode};
 
 fn main() -> ExitCode {
+    // Windows adds this. Without it somebody opened the file by hand, and
+    // nobody would ever tell us to end.
+    if !env::args().any(|arg| arg == "-Embedding") {
+        return ExitCode::FAILURE;
+    }
     match server::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::FAILURE,
