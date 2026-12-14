@@ -11,7 +11,7 @@ use anyhow::Context;
 use ssh_tunnel_manager::{
     askpass::{self, Prompt},
     config::Config,
-    supervisor::{Programs, Supervisor},
+    supervisor::{Paths, Supervisor},
 };
 
 fn main() -> anyhow::Result<()> {
@@ -27,11 +27,14 @@ fn main() -> anyhow::Result<()> {
     } else {
         Prompt::SavedOnly
     };
-    let programs = Programs {
+    let paths = Paths {
         // SSH_EXE lets a test add options through a wrapper script.
         ssh: env::var_os("SSH_EXE")
             .map_or_else(|| r"C:\Windows\System32\OpenSSH\ssh.exe".into(), Into::into),
         askpass: env::current_exe()?,
+        ssh_config: Path::new(&env::var("USERPROFILE")?)
+            .join(".ssh")
+            .join("config"),
     };
     let (events, inbox) = mpsc::channel();
     let running: Vec<Supervisor> = Config::load(Path::new(&path))?
@@ -39,7 +42,7 @@ fn main() -> anyhow::Result<()> {
         .into_iter()
         .map(|t| {
             let (events, name) = (events.clone(), t.name.clone());
-            Supervisor::start(t, programs.clone(), prompt, move |status| {
+            Supervisor::start(t, paths.clone(), prompt, move |status| {
                 let _ = events.send((name.clone(), status));
             })
         })

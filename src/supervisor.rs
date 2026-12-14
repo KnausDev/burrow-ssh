@@ -21,6 +21,7 @@ use crate::{
     config::Tunnel,
     job::Job,
     ssh::{self, Failure, Signal},
+    ssh_config,
 };
 
 const RETRY_SECONDS: [u64; 5] = [2, 5, 10, 30, 60];
@@ -42,12 +43,14 @@ pub enum Status {
     Failed(Failure),
 }
 
-/// The programs a tunnel needs.
+/// The files a tunnel needs.
 #[derive(Debug, Clone)]
-pub struct Programs {
+pub struct Paths {
     pub ssh: PathBuf,
     /// Our own executable, which ssh runs to ask for a password.
     pub askpass: PathBuf,
+    /// The user's `~/.ssh/config`.
+    pub ssh_config: PathBuf,
 }
 
 enum Message {
@@ -65,14 +68,14 @@ pub struct Supervisor {
 impl Supervisor {
     pub fn start(
         tunnel: Tunnel,
-        programs: Programs,
+        paths: Paths,
         prompt: Prompt,
         on_status: impl Fn(Status) + Send + 'static,
     ) -> std::io::Result<Self> {
         let (inbox, messages) = mpsc::channel();
         let worker = Worker {
             tunnel,
-            programs,
+            paths,
             on_status,
             messages,
             inbox: inbox.clone(),
@@ -104,7 +107,7 @@ enum Outcome {
 
 struct Worker<F> {
     tunnel: Tunnel,
-    programs: Programs,
+    paths: Paths,
     on_status: F,
     messages: Receiver<Message>,
     inbox: Sender<Message>,
@@ -158,14 +161,15 @@ impl<F: Fn(Status)> Worker<F> {
             was_on: false,
         };
 
-        let mut command = Command::new(&self.programs.ssh);
+        let hosts = ssh_config::load(&self.paths.ssh_config);
+        let mut command = Command::new(&self.paths.ssh);
         command
-            .args(ssh::arguments(&self.tunnel))
+            .args(ssh::arguments(&self.tunnel, &hosts))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW.0);
-        askpass::configure(&mut command, &self.programs.askpass, prompt);
+        askpass::configure(&mut command, &self.paths.askpass, prompt);
 
         let mut child = match command.spawn() {
             Ok(child) => child,

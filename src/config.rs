@@ -38,9 +38,11 @@ pub struct Tunnel {
     pub name: String,
     pub local_port: u16,
     /// SSH hosts in the order they are passed through. The last one opens the
-    /// connection to `to`.
+    /// connection to `to`. Without any, we log in to the destination itself.
+    #[serde(default)]
     pub via: Vec<Hop>,
-    /// The destination as the last hop sees it.
+    /// The destination as the last hop sees it, or an alias from
+    /// `~/.ssh/config`. Without hops it may name a user: `user@host:port`.
     pub to: Destination,
 }
 
@@ -80,8 +82,8 @@ impl Config {
                 "a tunnel has no name".to_owned()
             } else if !names.insert(name) {
                 format!("two tunnels are called \"{name}\"")
-            } else if tunnel.via.is_empty() {
-                format!("\"{name}\" needs at least one SSH host in `via`")
+            } else if tunnel.to.host.contains('@') && !tunnel.via.is_empty() {
+                format!("\"{name}\" has a user in the destination, which only SSH hosts have")
             } else if tunnel.local_port == 0 {
                 format!("\"{name}\" needs a local port")
             } else {
@@ -100,6 +102,17 @@ fn io_error(path: &Path, source: io::Error) -> ConfigError {
     }
 }
 
+/// ssh would read a leading `-` as an option, and it passes jump hosts through
+/// a shell, so only a narrow set of characters is accepted.
+fn is_safe(host: &str) -> bool {
+    !host.is_empty()
+        && !host.starts_with('-')
+        && !host.contains("@-")
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._@:[]".contains(c))
+}
+
 /// An SSH host: an alias from `~/.ssh/config` or `[user@]host[:port]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -109,12 +122,7 @@ impl FromStr for Hop {
     type Err = ConfigError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        // ssh would read a leading `-` as an option, and it passes jump hosts
-        // through a shell, so only a narrow set of characters is accepted.
-        let safe = s
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-._@:[]".contains(c));
-        if s.is_empty() || s.starts_with('-') || s.contains("@-") || !safe {
+        if !is_safe(s) {
             return Err(ConfigError::Invalid(format!("\"{s}\" is not an SSH host")));
         }
         Ok(Self(s.to_owned()))
@@ -142,10 +150,7 @@ impl FromStr for Destination {
         let (host, port) = s.rsplit_once(':').ok_or_else(invalid)?;
         let port = port.parse().map_err(|_| invalid())?;
         let host = host.trim_start_matches('[').trim_end_matches(']');
-        let safe = host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-._:".contains(c));
-        if host.is_empty() || port == 0 || !safe {
+        if port == 0 || !is_safe(host) {
             return Err(invalid());
         }
         Ok(Self {
@@ -225,6 +230,8 @@ mod tests {
     fn rejects_hosts_that_ssh_or_a_shell_could_misread() {
         for bad in ["", "-oProxyCommand=calc", "a b", "a&calc", "x@-o", "a,b"] {
             assert!(bad.parse::<Hop>().is_err(), "{bad} was accepted");
+            let destination = format!("{bad}:80").parse::<Destination>();
+            assert!(destination.is_err(), "{bad} was accepted");
         }
     }
 

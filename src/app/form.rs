@@ -85,9 +85,6 @@ impl Fields {
             .hops()
             .map(|hop| hop.parse::<Hop>().map_err(|e| e.to_string()))
             .collect::<Result<Vec<_>, _>>()?;
-        if via.is_empty() {
-            return Err("Add at least one jump host".to_owned());
-        }
         let host = self.host.trim();
         if host.is_empty() {
             return Err("Enter a destination".to_owned());
@@ -112,13 +109,7 @@ fn port(text: &str) -> Option<u16> {
 
 impl Form {
     pub fn add() -> Self {
-        Self::new(
-            None,
-            Fields {
-                via: vec![String::new()],
-                ..Fields::default()
-            },
-        )
+        Self::new(None, Fields::default())
     }
 
     pub fn edit(tunnel: &Tunnel) -> Self {
@@ -196,7 +187,7 @@ impl Form {
         }
         ui.add_space(8.0);
 
-        theme::label(ui, "Jump hosts, in order");
+        theme::label(ui, "Jump hosts, in order (optional)");
         let mut removed = None;
         for (index, hop) in fields.via.iter_mut().enumerate() {
             ui.push_id(index, |ui| {
@@ -223,16 +214,18 @@ impl Form {
         }
         ui.add_space(8.0);
 
+        let text = if fields.hops().next().is_some() {
+            "Destination, as the last jump sees it"
+        } else {
+            "Destination"
+        };
         with_port(ui, ("Port", &mut fields.port), |ui| {
-            let label = theme::label(ui, "Destination, as the last jump sees it");
+            let label = theme::label(ui, text);
             let row = Vec2::new(ui.available_width(), 36.0);
             let layout = Layout::right_to_left(Align::Center);
             ui.allocate_ui_with_layout(row, layout, |ui| {
-                // The address, because the last jump doesn't know our aliases.
                 if let Some(host) = pick_host(ui, hosts) {
-                    fields
-                        .host
-                        .clone_from(host.address.as_ref().unwrap_or(&host.alias));
+                    fields.host.clone_from(&host.alias);
                 }
                 let width = ui.available_width();
                 theme::input(ui, &mut fields.host, width, "Known host or any address")
@@ -410,6 +403,14 @@ mod tests {
     }
 
     #[test]
+    fn jump_hosts_are_optional() {
+        let mut fields = fields();
+        fields.via.clear();
+        fields.host = "me@app.example.com".into();
+        assert!(fields.parse().unwrap().via.is_empty());
+    }
+
+    #[test]
     fn explains_what_is_missing() {
         let error = |change: fn(&mut Fields)| {
             let mut fields = fields();
@@ -418,7 +419,6 @@ mod tests {
         };
         assert_eq!(error(|f| f.name.clear()), "Enter a name");
         assert!(error(|f| f.local_port = "0".into()).contains("local port"));
-        assert!(error(|f| f.via.clear()).contains("jump host"));
         assert!(error(|f| f.via[0] = "-oProxyCommand=x".into()).contains("not an SSH host"));
         assert!(error(|f| f.host = "a b".into()).contains("not a valid destination"));
         assert!(error(|f| f.port = "99999".into()).contains("destination port"));

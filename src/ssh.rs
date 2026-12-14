@@ -2,10 +2,14 @@
 
 use thiserror::Error;
 
-use crate::config::{Hop, Tunnel};
+use crate::{
+    config::{Destination, Hop, Tunnel},
+    ssh_config::Host,
+};
 
-/// Arguments that open `tunnel` and nothing else.
-pub fn arguments(tunnel: &Tunnel) -> Vec<String> {
+/// Arguments that open `tunnel` and nothing else. `hosts` are the ones from
+/// `~/.ssh/config`.
+pub fn arguments(tunnel: &Tunnel, hosts: &[Host]) -> Vec<String> {
     let mut args: Vec<String> = [
         "-N", // no remote command
         "-T", // no terminal
@@ -24,17 +28,38 @@ pub fn arguments(tunnel: &Tunnel) -> Vec<String> {
     .map(str::to_owned)
     .into();
 
-    args.push("-L".to_owned());
-    args.push(format!("127.0.0.1:{}:{}", tunnel.local_port, tunnel.to));
-
-    if let Some((last, jumps)) = tunnel.via.split_last() {
-        if !jumps.is_empty() {
-            let chain: Vec<_> = jumps.iter().map(Hop::as_str).collect();
-            args.push("-J".to_owned());
-            args.push(chain.join(","));
+    let host = tunnel.to.host.as_str();
+    let (forward_to, server) = match tunnel.via.split_last() {
+        Some((last, jumps)) => {
+            if !jumps.is_empty() {
+                let chain: Vec<_> = jumps.iter().map(Hop::as_str).collect();
+                args.push("-J".to_owned());
+                args.push(chain.join(","));
+            }
+            // The last hop doesn't know the aliases of this computer.
+            let address = hosts
+                .iter()
+                .find(|known| known.alias == host)
+                .and_then(|known| known.address.as_deref())
+                .unwrap_or(host);
+            let to = Destination {
+                host: address.to_owned(),
+                port: tunnel.to.port,
+            };
+            (to.to_string(), target(last))
         }
-        args.push(target(last));
-    }
+        None => {
+            // Through the alias ssh also finds the user, key and port to use.
+            let server = hosts
+                .iter()
+                .find(|known| known.address.as_deref() == Some(host))
+                .map_or(host, |known| &known.alias);
+            (format!("localhost:{}", tunnel.to.port), server.to_owned())
+        }
+    };
+    args.push("-L".to_owned());
+    args.push(format!("127.0.0.1:{}:{forward_to}", tunnel.local_port));
+    args.push(server);
     args
 }
 
@@ -156,7 +181,7 @@ mod tests {
 
     #[test]
     fn single_hop_has_no_jump() {
-        let args = arguments(&tunnel(&["bastion"]));
+        let args = arguments(&tunnel(&["bastion"]), &[]);
         assert!(!args.contains(&"-J".to_owned()));
         assert!(args.ends_with(&[
             "-L".into(),
@@ -167,12 +192,36 @@ mod tests {
 
     #[test]
     fn hops_before_the_last_become_jumps() {
-        let args = arguments(&tunnel(&["bastion", "a@b:2222", "c@d:22"]));
+        let args = arguments(&tunnel(&["bastion", "a@b:2222", "c@d:22"]), &[]);
         assert!(args.ends_with(&[
             "-J".into(),
             "bastion,a@b:2222".into(),
+            "-L".into(),
+            "127.0.0.1:15432:db.example.com:5432".into(),
             "ssh://c@d:22".into()
         ]));
+    }
+
+    #[test]
+    fn known_hosts_work_by_alias_and_by_address() {
+        let hosts = [Host {
+            alias: "db".into(),
+            address: Some("db.example.com".into()),
+        }];
+        for name in ["db", "db.example.com"] {
+            let mut tunnel = tunnel(&[]);
+            tunnel.to.host = name.into();
+            // Directly: log in as the config says, then stay on that server.
+            let args = arguments(&tunnel, &hosts);
+            assert!(args.ends_with(&["127.0.0.1:15432:localhost:5432".into(), "db".into()]));
+
+            tunnel.via = vec!["bastion".parse().unwrap()];
+            let args = arguments(&tunnel, &hosts);
+            assert!(args.ends_with(&[
+                "127.0.0.1:15432:db.example.com:5432".into(),
+                "bastion".into()
+            ]));
+        }
     }
 
     #[test]

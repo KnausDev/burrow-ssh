@@ -17,7 +17,7 @@ use crate::{
     askpass::Prompt,
     config::{Config, ConfigError, Tunnel},
     ssh::Failure,
-    supervisor::{Programs, Status, Supervisor},
+    supervisor::{Paths, Status, Supervisor},
 };
 
 #[derive(Debug, Clone)]
@@ -36,7 +36,7 @@ struct State {
 pub struct Manager {
     config_path: PathBuf,
     state_path: PathBuf,
-    programs: Programs,
+    paths: Paths,
     config: Config,
     state: State,
     running: HashMap<String, Supervisor>,
@@ -52,7 +52,7 @@ impl Manager {
     /// `wake` is called from other threads whenever [`Self::poll`] has news.
     pub fn open(
         dir: &Path,
-        programs: Programs,
+        paths: Paths,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, ConfigError> {
         let config_path = dir.join("tunnels.toml");
@@ -70,7 +70,7 @@ impl Manager {
         Ok(Self {
             config_path,
             state_path,
-            programs,
+            paths,
             config,
             state,
             running: HashMap::new(),
@@ -192,7 +192,7 @@ impl Manager {
                 wake();
             }
         };
-        let status = match Supervisor::start(tunnel, self.programs.clone(), prompt, report) {
+        let status = match Supervisor::start(tunnel, self.paths.clone(), prompt, report) {
             Ok(supervisor) => {
                 self.running.insert(name.to_owned(), supervisor);
                 Status::Connecting
@@ -241,11 +241,12 @@ mod tests {
 
     /// Its ssh doesn't exist, so no test connects anywhere.
     fn open(dir: &Path) -> Manager {
-        let programs = Programs {
+        let paths = Paths {
             ssh: dir.join("no-ssh.exe"),
             askpass: dir.join("no-askpass.exe"),
+            ssh_config: dir.join("no-config"),
         };
-        Manager::open(dir, programs, || {}).unwrap()
+        Manager::open(dir, paths, || {}).unwrap()
     }
 
     #[test]

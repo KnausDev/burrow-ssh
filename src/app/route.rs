@@ -62,10 +62,13 @@ impl Route<'_> {
         }));
         let known = hosts
             .iter()
-            .find(|host| host.address.as_deref() == Some(self.host));
+            .find(|host| host.alias == self.host || host.address.as_deref() == Some(self.host));
+        let host = known
+            .and_then(|host| host.address.as_deref())
+            .unwrap_or(self.host);
         stops.push(Stop {
             label: known.map_or("Destination", |host| &host.alias).to_owned(),
-            address: match (self.host, self.port) {
+            address: match (host, self.port) {
                 ("", "") => "Not set".to_owned(),
                 (host, port) => format!("{host}:{port}"),
             },
@@ -86,8 +89,10 @@ impl Route<'_> {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for (index, stop) in stops.iter().enumerate() {
                 if index > 0 {
-                    // The last part is not inside SSH: the last host opens it.
-                    let kind = if index == last { "forward" } else { "SSH" };
+                    // After jump hosts the last part is not inside SSH: the
+                    // last of them opens it.
+                    let is_forward = index == last && !self.via.is_empty();
+                    let kind = if is_forward { "forward" } else { "SSH" };
                     link(ui, kind, color, solid);
                 }
                 show_stop(ui, stop);

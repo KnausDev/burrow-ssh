@@ -21,7 +21,7 @@ use eframe::egui::{self, Key, Pos2, Vec2, ViewportBuilder, ViewportCommand};
 use ssh_tunnel_manager::{
     manager::{Change, Manager},
     ssh_config::{self, Host},
-    supervisor::{Programs, Status},
+    supervisor::{Paths, Status},
 };
 
 use self::{form::Form, list::List, tray::Tray};
@@ -140,15 +140,16 @@ impl App {
             sender,
             ctx: cc.egui_ctx.clone(),
         };
-        let programs = Programs {
+        let paths = Paths {
             ssh: folders::ssh(),
             askpass: env::current_exe().context("can't find our own program")?,
+            ssh_config: folders::ssh_config()?,
         };
         let wake = {
             let ctx = cc.egui_ctx.clone();
             move || ctx.request_repaint()
         };
-        let mut manager = Manager::open(&dir, programs, wake)?;
+        let mut manager = Manager::open(&dir, paths, wake)?;
         manager.restore();
 
         let tray = Tray::new(&requests)?;
