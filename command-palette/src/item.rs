@@ -1,4 +1,8 @@
-//! Rows of the palette and buttons of the Dock. Each one is its own command.
+//! Rows of the palette, buttons of the Dock, and the commands behind them.
+//!
+//! A row and its command must be two objects. Across processes, Windows only
+//! offers the interfaces that it can reach from the first one in `implement`,
+//! and there is no way from a row to [`IInvokableCommand`].
 
 use std::sync::{PoisonError, RwLock};
 
@@ -25,30 +29,16 @@ pub enum Place {
     Dock,
 }
 
-/// A tunnel. Choosing it turns it on or off.
-#[implement(
-    IListItem,
-    ICommandItem,
-    IInvokableCommand,
-    ICommand,
-    INotifyPropChanged
-)]
-pub struct TunnelItem {
+/// Turns a tunnel on or off.
+#[implement(IInvokableCommand, ICommand, INotifyPropChanged)]
+struct Switch {
     place: Place,
     tunnel: RwLock<TunnelInfo>,
     changed: Event<PropHandler>,
 }
 
-impl TunnelItem {
-    pub fn new(place: Place, tunnel: TunnelInfo) -> ComObject<Self> {
-        ComObject::new(Self {
-            place,
-            tunnel: RwLock::new(tunnel),
-            changed: Event::new(),
-        })
-    }
-
-    pub fn tunnel(&self) -> TunnelInfo {
+impl Switch {
+    fn tunnel(&self) -> TunnelInfo {
         self.tunnel
             .read()
             .unwrap_or_else(PoisonError::into_inner)
@@ -56,19 +46,7 @@ impl TunnelItem {
     }
 }
 
-impl TunnelItem_Impl {
-    pub fn update(&self, tunnel: &TunnelInfo) {
-        if &self.tunnel() == tunnel {
-            return;
-        }
-        // The lock is free again before the handlers read the new state.
-        *self.tunnel.write().unwrap_or_else(PoisonError::into_inner) = tunnel.clone();
-        let sender: IInspectable = self.to_interface();
-        parts::raise_changed(&self.changed, &sender, &["Subtitle", "Icon", "Name"]);
-    }
-}
-
-impl ICommand_Impl for TunnelItem_Impl {
+impl ICommand_Impl for Switch_Impl {
     fn Name(&self) -> Result<HSTRING> {
         let active = self.tunnel().active;
         Ok(if active { "Turn off" } else { "Turn on" }.into())
@@ -87,7 +65,7 @@ impl ICommand_Impl for TunnelItem_Impl {
     }
 }
 
-impl IInvokableCommand_Impl for TunnelItem_Impl {
+impl IInvokableCommand_Impl for Switch_Impl {
     fn Invoke(&self, _sender: Ref<IInspectable>) -> Result<ICommandResult> {
         let TunnelInfo { name, active, .. } = self.tunnel();
         let command = Command::Switch { name, on: !active };
@@ -95,20 +73,70 @@ impl IInvokableCommand_Impl for TunnelItem_Impl {
     }
 }
 
+impl INotifyPropChanged_Impl for Switch_Impl {
+    fn PropChanged(&self, handler: Ref<PropHandler>) -> Result<i64> {
+        self.changed.add(handler.ok()?)
+    }
+
+    fn RemovePropChanged(&self, token: i64) -> Result<()> {
+        self.changed.remove(token);
+        Ok(())
+    }
+}
+
+/// A tunnel.
+#[implement(IListItem, ICommandItem, INotifyPropChanged)]
+pub struct TunnelItem {
+    switch: ComObject<Switch>,
+    changed: Event<PropHandler>,
+}
+
+impl TunnelItem {
+    pub fn new(place: Place, tunnel: TunnelInfo) -> ComObject<Self> {
+        ComObject::new(Self {
+            switch: ComObject::new(Switch {
+                place,
+                tunnel: RwLock::new(tunnel),
+                changed: Event::new(),
+            }),
+            changed: Event::new(),
+        })
+    }
+
+    pub fn tunnel(&self) -> TunnelInfo {
+        self.switch.tunnel()
+    }
+}
+
+impl TunnelItem_Impl {
+    pub fn update(&self, tunnel: &TunnelInfo) {
+        if &self.tunnel() == tunnel {
+            return;
+        }
+        let state = &self.switch.tunnel;
+        // The lock is free again before the handlers read the new state.
+        *state.write().unwrap_or_else(PoisonError::into_inner) = tunnel.clone();
+        let switch: IInspectable = self.switch.to_interface();
+        parts::raise_changed(&self.switch.changed, &switch, &["Name", "Icon"]);
+        let row: IInspectable = self.to_interface();
+        parts::raise_changed(&self.changed, &row, &["Subtitle", "Icon"]);
+    }
+}
+
 impl ICommandItem_Impl for TunnelItem_Impl {
     fn Command(&self) -> Result<ICommand> {
-        Ok(self.to_interface())
+        Ok(self.switch.to_interface())
     }
 
     fn MoreCommands(&self) -> Result<Array<IContextItem>> {
         Ok(parts::array(vec![
-            ActionItem::new(Action::StopAll).to_interface(),
-            ActionItem::new(Action::OpenApp).to_interface(),
+            MenuItem(Action::StopAll).into(),
+            MenuItem(Action::OpenApp).into(),
         ]))
     }
 
     fn Icon(&self) -> Result<IIconInfo> {
-        ICommand_Impl::Icon(self)
+        ICommand_Impl::Icon(&*self.switch)
     }
 
     fn Title(&self) -> Result<HSTRING> {
@@ -117,7 +145,7 @@ impl ICommandItem_Impl for TunnelItem_Impl {
 
     fn Subtitle(&self) -> Result<HSTRING> {
         let tunnel = self.tunnel();
-        Ok(match self.place {
+        Ok(match self.switch.place {
             Place::Dock => tunnel.status.into(),
             Place::Palette => {
                 let mut route = vec![format!("localhost:{}", tunnel.local_port)];
@@ -158,37 +186,37 @@ impl INotifyPropChanged_Impl for TunnelItem_Impl {
     }
 }
 
+/// Something that always looks the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     OpenApp,
     StopAll,
 }
 
-/// Something that always looks the same, as a row or in a context menu.
-#[implement(
-    IListItem,
-    ICommandContextItem,
-    IContextItem,
-    ICommandItem,
-    IInvokableCommand,
-    ICommand,
-    INotifyPropChanged
-)]
-pub struct ActionItem(Action);
+impl Action {
+    fn name(self) -> HSTRING {
+        match self {
+            Self::OpenApp => "Open SSH Tunnel Manager",
+            Self::StopAll => "Turn all tunnels off",
+        }
+        .into()
+    }
 
-impl ActionItem {
-    pub fn new(action: Action) -> ComObject<Self> {
-        ComObject::new(Self(action))
+    fn icon(self) -> IIconInfo {
+        match self {
+            Self::OpenApp => Icon::app(),
+            // PowerButton
+            Self::StopAll => Icon::symbol("\u{E7E8}"),
+        }
     }
 }
 
-impl ICommand_Impl for ActionItem_Impl {
+#[implement(IInvokableCommand, ICommand, INotifyPropChanged)]
+struct ActionCommand(Action);
+
+impl ICommand_Impl for ActionCommand_Impl {
     fn Name(&self) -> Result<HSTRING> {
-        Ok(match self.0 {
-            Action::OpenApp => "Open SSH Tunnel Manager",
-            Action::StopAll => "Turn all tunnels off",
-        }
-        .into())
+        Ok(self.0.name())
     }
 
     fn Id(&self) -> Result<HSTRING> {
@@ -200,15 +228,11 @@ impl ICommand_Impl for ActionItem_Impl {
     }
 
     fn Icon(&self) -> Result<IIconInfo> {
-        Ok(match self.0 {
-            Action::OpenApp => Icon::app(),
-            // PowerButton
-            Action::StopAll => Icon::symbol("\u{E7E8}"),
-        })
+        Ok(self.0.icon())
     }
 }
 
-impl IInvokableCommand_Impl for ActionItem_Impl {
+impl IInvokableCommand_Impl for ActionCommand_Impl {
     fn Invoke(&self, _sender: Ref<IInspectable>) -> Result<ICommandResult> {
         Ok(match self.0 {
             Action::OpenApp => run(Command::Show, Outcome::dismiss()),
@@ -217,27 +241,9 @@ impl IInvokableCommand_Impl for ActionItem_Impl {
     }
 }
 
-impl ICommandItem_Impl for ActionItem_Impl {
-    fn Command(&self) -> Result<ICommand> {
-        Ok(self.to_interface())
-    }
-
-    fn MoreCommands(&self) -> Result<Array<IContextItem>> {
-        Ok(parts::array(vec![]))
-    }
-
-    fn Icon(&self) -> Result<IIconInfo> {
-        ICommand_Impl::Icon(self)
-    }
-
-    fn Title(&self) -> Result<HSTRING> {
-        self.Name()
-    }
-
-    fn Subtitle(&self) -> Result<HSTRING> {
-        Ok(HSTRING::new())
-    }
-}
+/// An action as a row.
+#[implement(IListItem, ICommandItem, INotifyPropChanged)]
+pub struct ActionItem(pub Action);
 
 impl IListItem_Impl for ActionItem_Impl {
     fn Tags(&self) -> Result<Array<ITag>> {
@@ -257,9 +263,13 @@ impl IListItem_Impl for ActionItem_Impl {
     }
 }
 
-impl IContextItem_Impl for ActionItem_Impl {}
+/// An action in the menu of a tunnel.
+#[implement(ICommandContextItem, IContextItem, ICommandItem, INotifyPropChanged)]
+struct MenuItem(Action);
 
-impl ICommandContextItem_Impl for ActionItem_Impl {
+impl IContextItem_Impl for MenuItem_Impl {}
+
+impl ICommandContextItem_Impl for MenuItem_Impl {
     fn IsCritical(&self) -> Result<bool> {
         Ok(false)
     }
@@ -269,15 +279,49 @@ impl ICommandContextItem_Impl for ActionItem_Impl {
     }
 }
 
-impl INotifyPropChanged_Impl for ActionItem_Impl {
-    fn PropChanged(&self, _handler: Ref<PropHandler>) -> Result<i64> {
-        Ok(0)
-    }
+macro_rules! show_action {
+    ($($item:ident),*) => {$(
+        impl ICommandItem_Impl for $item {
+            fn Command(&self) -> Result<ICommand> {
+                Ok(ActionCommand(self.0).into())
+            }
 
-    fn RemovePropChanged(&self, _token: i64) -> Result<()> {
-        Ok(())
-    }
+            fn MoreCommands(&self) -> Result<Array<IContextItem>> {
+                Ok(parts::array(vec![]))
+            }
+
+            fn Icon(&self) -> Result<IIconInfo> {
+                Ok(self.0.icon())
+            }
+
+            fn Title(&self) -> Result<HSTRING> {
+                Ok(self.0.name())
+            }
+
+            fn Subtitle(&self) -> Result<HSTRING> {
+                Ok(HSTRING::new())
+            }
+        }
+    )*};
 }
+
+show_action!(ActionItem_Impl, MenuItem_Impl);
+
+macro_rules! never_changes {
+    ($($item:ident),*) => {$(
+        impl INotifyPropChanged_Impl for $item {
+            fn PropChanged(&self, _handler: Ref<PropHandler>) -> Result<i64> {
+                Ok(0)
+            }
+
+            fn RemovePropChanged(&self, _token: i64) -> Result<()> {
+                Ok(())
+            }
+        }
+    )*};
+}
+
+never_changes!(ActionCommand_Impl, ActionItem_Impl, MenuItem_Impl);
 
 fn run(command: Command, outcome: ICommandResult) -> ICommandResult {
     match app::send(command) {

@@ -14,7 +14,9 @@ cargo build --release --package $exe --manifest-path (Join-Path $root 'Cargo.tom
 # Windows runs the extension from this folder. Removing the package ends it,
 # and only then can its files be replaced.
 Get-AppxPackage $name | Remove-AppxPackage
-Get-Process $exe -ErrorAction Ignore | Wait-Process -Timeout 10
+Get-Process $exe -ErrorAction Ignore |
+    Where-Object Path -Like "$package\*" |
+    Wait-Process -Timeout 10
 
 New-Item (Join-Path $package 'Public') -ItemType Directory -Force | Out-Null
 Copy-Item (Join-Path $root "target\release\$exe.exe") $package -Force

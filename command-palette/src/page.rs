@@ -139,8 +139,8 @@ impl IListPage_Impl for TunnelPage_Impl {
             .map(|item| item.to_interface())
             .collect();
         if self.place == Place::Palette {
-            items.push(ActionItem::new(Action::StopAll).to_interface());
-            items.push(ActionItem::new(Action::OpenApp).to_interface());
+            items.push(ActionItem(Action::StopAll).into());
+            items.push(ActionItem(Action::OpenApp).into());
         }
         Ok(parts::array(items))
     }

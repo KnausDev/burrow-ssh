@@ -60,8 +60,8 @@ impl Provider {
         let mut items = self.top_level();
         items.extend(self.bands());
         items.extend(self.palette.items().iter().map(|item| item.to_interface()));
-        items.push(ActionItem::new(Action::OpenApp).to_interface());
-        items.push(ActionItem::new(Action::StopAll).to_interface());
+        items.push(ActionItem(Action::OpenApp).into());
+        items.push(ActionItem(Action::StopAll).into());
         items.into_iter().find(|item| {
             let own = item.Command().and_then(|command| command.Id());
             own.is_ok_and(|own| &own == id)
@@ -257,6 +257,10 @@ mod tests {
         let command = pinned.Command().unwrap();
         assert!(command.cast::<IInvokableCommand>().is_ok());
         assert_eq!(command.Name().unwrap(), "Turn on");
+        // Windows goes by this name when Command Palette asks for more.
+        let class = command.cast::<IInspectable>().unwrap();
+        let class = class.GetRuntimeClassName().unwrap().to_string();
+        assert!(class.ends_with(".IInvokableCommand"));
 
         let (sender, changes) = mpsc::channel();
         let handler = PropHandler::new(move |_, args| {
@@ -267,10 +271,7 @@ mod tests {
         provider.update(&Snapshot {
             tunnels: vec![tunnel("Postgres", true), tunnel("New", false)],
         });
-        assert_eq!(
-            changes.try_iter().collect::<Vec<_>>(),
-            ["Subtitle", "Icon", "Name"]
-        );
+        assert_eq!(changes.try_iter().collect::<Vec<_>>(), ["Subtitle", "Icon"]);
         assert_eq!(pinned.Subtitle().unwrap(), "On");
         assert_eq!(command.Name().unwrap(), "Turn off");
         assert!(palette.GetCommandItem(&"unknown".into()).is_err());
