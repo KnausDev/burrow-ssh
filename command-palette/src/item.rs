@@ -248,7 +248,7 @@ impl Action {
 }
 
 #[implement(IInvokableCommand, ICommand, INotifyPropChanged)]
-struct ActionCommand(Action);
+pub struct ActionCommand(pub Action);
 
 impl ICommand_Impl for ActionCommand_Impl {
     fn Name(&self) -> Result<HSTRING> {

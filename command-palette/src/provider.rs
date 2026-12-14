@@ -14,8 +14,8 @@ use crate::{
         IFallbackCommandItem, IIconInfo, INotifyItemsChanged, INotifyItemsChanged_Impl,
         INotifyPropChanged, INotifyPropChanged_Impl,
     },
-    item::{Action, ActionItem, Place},
-    page::TunnelPage,
+    item::{Action, ActionCommand, ActionItem, Place},
+    page::{self, TunnelPage},
     parts::{self, Icon, ItemsHandler, PropHandler},
 };
 
@@ -45,12 +45,12 @@ impl Provider {
     }
 
     fn top_level(&self) -> Vec<ICommandItem> {
-        vec![PageItem(self.palette.to_interface()).into()]
+        vec![Shortcut::item(self.palette.to_interface(), NAME)]
     }
 
     /// All tunnels together, and each one for those who want only some.
     fn bands(&self) -> Vec<ICommandItem> {
-        let mut bands = vec![PageItem(self.dock.to_interface()).into()];
+        let mut bands = vec![Shortcut::item(self.dock.to_interface(), NAME)];
         bands.extend(self.dock.items().iter().map(|item| item.to_interface()));
         bands
     }
@@ -60,7 +60,8 @@ impl Provider {
         let mut items = self.top_level();
         items.extend(self.bands());
         items.extend(self.palette.items().iter().map(|item| item.to_interface()));
-        items.push(ActionItem(Action::OpenApp).into());
+        // "Open SSH Tunnel Manager" is too long for a button of the Dock.
+        items.push(Shortcut::item(ActionCommand(Action::OpenApp).into(), ""));
         items.push(ActionItem(Action::StopAll).into());
         items.into_iter().find(|item| {
             let own = item.Command().and_then(|command| command.Id());
@@ -155,13 +156,22 @@ impl IClosable_Impl for Provider_Impl {
     }
 }
 
-/// Stands for a page. Always looks the same.
+/// Opens a page or the app under our short name. Always looks the same.
 #[implement(ICommandItem, INotifyPropChanged)]
-struct PageItem(ICommand);
+struct Shortcut {
+    command: ICommand,
+    subtitle: &'static str,
+}
 
-impl ICommandItem_Impl for PageItem_Impl {
+impl Shortcut {
+    fn item(command: ICommand, subtitle: &'static str) -> ICommandItem {
+        Self { command, subtitle }.into()
+    }
+}
+
+impl ICommandItem_Impl for Shortcut_Impl {
     fn Command(&self) -> Result<ICommand> {
-        Ok(self.0.clone())
+        Ok(self.command.clone())
     }
 
     fn MoreCommands(&self) -> Result<Array<IContextItem>> {
@@ -173,15 +183,15 @@ impl ICommandItem_Impl for PageItem_Impl {
     }
 
     fn Title(&self) -> Result<HSTRING> {
-        self.0.Name()
+        Ok(page::TITLE.into())
     }
 
     fn Subtitle(&self) -> Result<HSTRING> {
-        Ok(NAME.into())
+        Ok(self.subtitle.into())
     }
 }
 
-impl INotifyPropChanged_Impl for PageItem_Impl {
+impl INotifyPropChanged_Impl for Shortcut_Impl {
     fn PropChanged(&self, _handler: Ref<PropHandler>) -> Result<i64> {
         Ok(0)
     }
@@ -278,6 +288,8 @@ mod tests {
         );
         assert_eq!(pinned.Subtitle().unwrap(), "via bastion");
         assert_eq!(command.Name().unwrap(), "Turn off");
+        let app = palette.GetCommandItem(&"ssh-tunnel-manager.open".into());
+        assert_eq!(app.unwrap().Title().unwrap(), "SSH Tunnels");
         assert!(palette.GetCommandItem(&"unknown".into()).is_err());
     }
 }

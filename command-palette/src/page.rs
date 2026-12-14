@@ -17,6 +17,8 @@ use crate::{
     parts::{self, Icon, ItemsHandler, PropHandler},
 };
 
+pub const TITLE: &str = "SSH Tunnels";
+
 #[implement(IListPage, IPage, ICommand, INotifyPropChanged, INotifyItemsChanged)]
 pub struct TunnelPage {
     place: Place,
@@ -73,7 +75,7 @@ impl TunnelPage_Impl {
 
 impl ICommand_Impl for TunnelPage_Impl {
     fn Name(&self) -> Result<HSTRING> {
-        Ok("SSH Tunnels".into())
+        Ok(TITLE.into())
     }
 
     fn Id(&self) -> Result<HSTRING> {
