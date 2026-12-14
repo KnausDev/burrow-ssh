@@ -8,7 +8,7 @@ Each tunnel has its own switch, and any number of them can run at once:
 localhost:15432  →  bastion  →  inner host  →  db.internal:5432
 ```
 
-- **Jump hosts** in any number and order, each an alias from `~/.ssh/config` or `user@host:port`.
+- **Jump hosts** in any number and order. Pick known ones from `~/.ssh/config` or type `user@host:port`. The destination offers the same list.
 - **Reconnects** by itself after a lost connection or sleep, after 2, 5, 10 and 30 seconds, then every minute.
 - **Passwords** are asked for in a Windows dialog, separately for each server, and kept in Windows Credential Manager if you choose so. Keys work as in plain `ssh`.
 - **Nothing is left behind.** When the app ends, even by a crash, Windows ends its ssh processes too.

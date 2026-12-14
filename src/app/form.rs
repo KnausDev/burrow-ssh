@@ -3,8 +3,8 @@
 use std::mem;
 
 use eframe::egui::{
-    Align, Color32, Label, Layout, Popup, Pos2, Rect, Response, RichText, ScrollArea, Sense, Ui,
-    UiBuilder, Vec2,
+    Align, Color32, Label, Layout, Popup, Pos2, Rect, RichText, ScrollArea, Sense, Ui, UiBuilder,
+    Vec2,
 };
 use ssh_tunnel_manager::{
     config::{Destination, Hop, Tunnel},
@@ -186,11 +186,11 @@ impl Form {
 
     fn inputs(&mut self, ui: &mut Ui, hosts: &[Host]) {
         let fields = &mut self.fields;
-        let name = pair(
-            ui,
-            ("Name", &mut fields.name),
-            ("Local port", &mut fields.local_port),
-        );
+        let name = with_port(ui, ("Local port", &mut fields.local_port), |ui| {
+            let label = theme::label(ui, "Name");
+            let width = ui.available_width();
+            theme::input(ui, &mut fields.name, width, "").labelled_by(label.id)
+        });
         if mem::take(&mut self.wants_focus) {
             name.request_focus();
         }
@@ -207,7 +207,9 @@ impl Form {
                     if theme::bordered(ui, "Remove").clicked() {
                         removed = Some(index);
                     }
-                    pick_host(ui, hop, hosts);
+                    if let Some(host) = pick_host(ui, hosts) {
+                        hop.clone_from(&host.alias);
+                    }
                     let width = ui.available_width();
                     theme::input(ui, hop, width, "SSH config host or user@host:port");
                 });
@@ -221,11 +223,22 @@ impl Form {
         }
         ui.add_space(8.0);
 
-        pair(
-            ui,
-            ("Destination, as the last jump sees it", &mut fields.host),
-            ("Port", &mut fields.port),
-        );
+        with_port(ui, ("Port", &mut fields.port), |ui| {
+            let label = theme::label(ui, "Destination, as the last jump sees it");
+            let row = Vec2::new(ui.available_width(), 36.0);
+            let layout = Layout::right_to_left(Align::Center);
+            ui.allocate_ui_with_layout(row, layout, |ui| {
+                // The address, because the last jump doesn't know our aliases.
+                if let Some(host) = pick_host(ui, hosts) {
+                    fields
+                        .host
+                        .clone_from(host.address.as_ref().unwrap_or(&host.alias));
+                }
+                let width = ui.available_width();
+                theme::input(ui, &mut fields.host, width, "Known host or any address")
+                    .labelled_by(label.id)
+            });
+        });
     }
 
     fn footer(&mut self, ui: &mut Ui, area: Rect, mut leave: bool) -> Option<Action> {
@@ -316,32 +329,40 @@ pub fn header(ui: &mut Ui, area: Rect, title: &str) -> bool {
     response.clicked()
 }
 
-/// A wide input with a port next to it. Returns the wide one.
-fn pair(ui: &mut Ui, first: (&str, &mut String), second: (&str, &mut String)) -> Response {
-    let wide = ui.available_width() - PORT_WIDTH - 12.0;
+/// A wide column with a port next to it.
+fn with_port<R>(
+    ui: &mut Ui,
+    (text, port): (&str, &mut String),
+    wide: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let width = ui.available_width() - PORT_WIDTH - 12.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
-        let response = column(ui, wide, first);
-        column(ui, PORT_WIDTH, second);
-        response
+        let result = column(ui, width, wide);
+        column(ui, PORT_WIDTH, |ui| {
+            let label = theme::label(ui, text);
+            theme::input(ui, port, PORT_WIDTH, "").labelled_by(label.id);
+        });
+        result
     })
     .inner
 }
 
-fn column(ui: &mut Ui, width: f32, (text, value): (&str, &mut String)) -> Response {
+fn column<R>(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui) -> R) -> R {
     ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
         ui.set_width(width);
-        let label = theme::label(ui, text);
-        theme::input(ui, value, width, "").labelled_by(label.id)
+        content(ui)
     })
     .inner
 }
 
 /// A small button that offers the hosts from `~/.ssh/config`.
-fn pick_host(ui: &mut Ui, hop: &mut String, hosts: &[Host]) {
+fn pick_host<'a>(ui: &mut Ui, hosts: &'a [Host]) -> Option<&'a Host> {
     let response = theme::bordered(ui, "  ").on_hover_text("Hosts from SSH config");
     let center = response.rect.center();
     icons::paint(ui.painter(), center, 18.0, Icon::Down, theme::TEXT);
+    let mut picked = None;
     Popup::menu(&response).show(|ui| {
         ui.set_min_width(220.0);
         if hosts.is_empty() {
@@ -354,11 +375,12 @@ fn pick_host(ui: &mut Ui, hop: &mut String, hosts: &[Host]) {
                     None => host.alias.clone(),
                 };
                 if theme::command(ui, &text).clicked() {
-                    hop.clone_from(&host.alias);
+                    picked = Some(host);
                 }
             }
         });
     });
+    picked
 }
 
 #[cfg(test)]
