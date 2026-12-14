@@ -4,8 +4,10 @@
 pub mod askpass;
 pub mod config;
 mod credentials;
+pub mod folders;
 mod job;
 pub mod manager;
+pub mod remote;
 pub mod ssh;
 pub mod ssh_config;
 pub mod supervisor;

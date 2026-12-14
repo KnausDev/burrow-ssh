@@ -9,9 +9,9 @@ mod theme;
 mod tray;
 
 use std::{
-    env,
+    env, fs, io,
     path::PathBuf,
-    process::Command,
+    process,
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
@@ -19,13 +19,15 @@ use std::{
 use anyhow::{Context, anyhow};
 use eframe::egui::{self, Key, Pos2, Vec2, ViewportBuilder, ViewportCommand};
 use ssh_tunnel_manager::{
+    folders,
     manager::{Change, Manager},
+    remote::{Command, Server, Snapshot},
     ssh_config::{self, Host},
     supervisor::{Paths, Status},
 };
 
 use self::{form::Form, list::List, tray::Tray};
-use crate::system::{self, folders, instance::Instance, notification};
+use crate::system::{self, instance::Instance, notification};
 
 const SIZE: Vec2 = Vec2::new(780.0, 520.0);
 /// Distance from the taskbar and the edge of the screen.
@@ -33,10 +35,15 @@ const MARGIN: f32 = 12.0;
 const OUT_OF_SIGHT: Pos2 = Pos2::new(-20_000.0, -20_000.0);
 
 /// Requests that come from outside the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Request {
+    /// Open the window, or close it.
     Toggle,
     Show,
+    Switch {
+        name: String,
+        on: bool,
+    },
     StopAll,
     Quit,
 }
@@ -88,6 +95,8 @@ struct App {
     error: Option<String>,
     autostart: bool,
     tray: Tray,
+    /// Missing only if the pipe could not be created.
+    remote: Option<Server>,
     requests: Requests,
     inbox: Receiver<Request>,
     visible: bool,
@@ -157,6 +166,14 @@ impl App {
             let requests = requests.clone();
             move || requests.send(Request::Show)
         });
+        let remote = serve_others(&requests)
+            .inspect_err(|e| tracing::warn!("Command Palette can't connect: {e}"))
+            .ok();
+        if let Ok(exe) = env::current_exe()
+            && let Err(e) = fs::write(folders::app_path(&dir), exe.to_string_lossy().as_bytes())
+        {
+            tracing::warn!("Command Palette can't start the app: {e}");
+        }
         if !hidden {
             requests.send(Request::Show);
         }
@@ -169,6 +186,7 @@ impl App {
             error: None,
             autostart: system::autostart::is_on(),
             tray,
+            remote,
             requests,
             inbox,
             visible: false,
@@ -211,8 +229,17 @@ impl App {
             Request::Toggle if self.visible => self.hide(ctx),
             Request::Toggle if just_hidden => {}
             Request::Toggle | Request::Show => self.show(ctx),
+            Request::Switch { name, on } => self.switch(&name, on),
             Request::StopAll => self.manager.turn_all_off(),
             Request::Quit => self.quit(ctx),
+        }
+    }
+
+    fn switch(&mut self, name: &str, on: bool) {
+        match (self.manager.status(name).is_active(), on) {
+            (false, true) => self.manager.turn_on(name),
+            (true, false) => self.manager.turn_off(name),
+            _ => {}
         }
     }
 
@@ -233,12 +260,9 @@ impl App {
     fn act(&mut self, ctx: &egui::Context, action: Action) {
         match action {
             Action::Toggle(name) => {
-                if list::is_active(self.manager.status(&name)) {
-                    self.manager.turn_off(&name);
-                } else {
-                    system::let_dialogs_come_forward();
-                    self.manager.turn_on(&name);
-                }
+                system::let_dialogs_come_forward();
+                let on = !self.manager.status(&name).is_active();
+                self.switch(&name, on);
             }
             Action::StopAll => self.manager.turn_all_off(),
             Action::OpenForm(name) => {
@@ -258,7 +282,7 @@ impl App {
                 self.page = Page::Settings;
             }
             Action::OpenFolder(path) => {
-                if let Err(e) = Command::new("explorer.exe").arg(path).spawn() {
+                if let Err(e) = process::Command::new("explorer.exe").arg(path).spawn() {
                     self.error = Some(format!("Can't open the folder: {e}"));
                 }
             }
@@ -296,6 +320,20 @@ impl App {
     }
 }
 
+/// Takes commands from the Command Palette extension.
+fn serve_others(requests: &Requests) -> io::Result<Server> {
+    let requests = requests.clone();
+    Server::start(move |command| {
+        let request = match command {
+            Command::Switch { name, on } => Request::Switch { name, on },
+            Command::StopAll => Request::StopAll,
+            Command::Show => Request::Show,
+            Command::Watch => return,
+        };
+        requests.send(request);
+    })
+}
+
 impl eframe::App for App {
     /// Also runs while the window is hidden.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -309,6 +347,9 @@ impl eframe::App for App {
             }
         }
         self.tray.show_state(&self.manager);
+        if let Some(remote) = &self.remote {
+            remote.publish(Snapshot::of(&self.manager));
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

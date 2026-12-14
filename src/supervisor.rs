@@ -5,6 +5,7 @@
 //! shared state to lock.
 
 use std::{
+    fmt,
     io::{BufRead, BufReader},
     os::windows::process::CommandExt,
     path::PathBuf,
@@ -14,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+use serde::{Deserialize, Serialize};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::{
@@ -41,6 +43,49 @@ pub enum Status {
     },
     /// Stopped, and only the user can fix it.
     Failed(Failure),
+}
+
+/// A state in one colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Light {
+    Off,
+    Waiting,
+    On,
+    /// The tunnel is up, but the service behind it did not answer.
+    Warning,
+    Failed,
+}
+
+impl Status {
+    pub fn light(&self) -> Light {
+        match self {
+            Self::Off => Light::Off,
+            Self::Connecting | Self::Reconnecting { .. } => Light::Waiting,
+            Self::On { warning: None } => Light::On,
+            Self::On { warning: Some(_) } => Light::Warning,
+            Self::Failed(_) => Light::Failed,
+        }
+    }
+
+    /// Is the switch on? A failed tunnel counts as off, so a click tries again.
+    pub fn is_active(&self) -> bool {
+        !matches!(self, Self::Off | Self::Failed(_))
+    }
+}
+
+impl fmt::Display for Status {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Off => f.write_str("Off"),
+            Self::Connecting => f.write_str("Connecting"),
+            Self::On { warning: None } => f.write_str("On"),
+            Self::On {
+                warning: Some(reason),
+            } => write!(f, "On, destination: {reason}"),
+            Self::Reconnecting { reason, .. } => write!(f, "{reason}, retrying"),
+            Self::Failed(reason) => reason.fmt(f),
+        }
+    }
 }
 
 /// The files a tunnel needs.

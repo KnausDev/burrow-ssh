@@ -1,12 +1,12 @@
 //! Everything we need from Windows that has nothing to do with drawing.
 
 pub mod autostart;
-pub mod folders;
 pub mod instance;
 pub mod notification;
 
 use std::{fs, path::Path};
 
+use ssh_tunnel_manager::folders;
 use tracing_appender::{
     non_blocking::WorkerGuard,
     rolling::{RollingFileAppender, Rotation},

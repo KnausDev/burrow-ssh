@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 com rescap">
+  <Identity
+    Name="KnausDev.SshTunnelManager.CommandPalette"
+    Publisher="CN=KnausDev"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>SSH Tunnel Manager for Command Palette</DisplayName>
+    <PublisherDisplayName>KnausDev</PublisherDisplayName>
+    <Logo>Assets\logo-50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="ssh-tunnel-manager-command-palette.exe" EntryPoint="Windows.FullTrustApplication">
+      <!-- Useless on its own, so it stays out of the Start menu. -->
+      <uap:VisualElements
+        DisplayName="SSH Tunnel Manager for Command Palette"
+        Description="Turns SSH tunnels on and off from Command Palette and its Dock"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\logo-150.png"
+        Square44x44Logo="Assets\logo-44.png"
+        AppListEntry="none" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="ssh-tunnel-manager-command-palette.exe" DisplayName="SSH Tunnel Manager">
+              <!-- Also in src/server.rs. -->
+              <com:Class Id="6f0b7d52-3c1e-4a86-9d57-b1e2c84f7a30" DisplayName="SSH Tunnel Manager" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension
+            Name="com.microsoft.commandpalette"
+            Id="SshTunnelManager"
+            PublicFolder="Public"
+            DisplayName="SSH Tunnel Manager"
+            Description="Turns SSH tunnels on and off">
+            <uap3:Properties>
+              <CmdPalProvider>
+                <Activation>
+                  <CreateInstance ClassId="6f0b7d52-3c1e-4a86-9d57-b1e2c84f7a30" />
+                </Activation>
+                <SupportedInterfaces>
+                  <Commands />
+                </SupportedInterfaces>
+              </CmdPalProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

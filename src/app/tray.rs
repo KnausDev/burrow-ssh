@@ -1,21 +1,16 @@
 use std::sync::Arc;
 
 use anyhow::Context;
-use ssh_tunnel_manager::{manager::Manager, supervisor::Status};
+use ssh_tunnel_manager::{
+    manager::Manager,
+    supervisor::{Light, Status},
+};
 use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
 use super::{Request, Requests, theme};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Light {
-    Off,
-    On,
-    Waiting,
-    Failed,
-}
 
 pub struct Tray {
     icon: TrayIcon,
@@ -37,7 +32,7 @@ impl Tray {
         let to_app = requests.clone();
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             if let Some((_, request)) = commands.iter().find(|(id, _)| *id == event.id) {
-                to_app.send(*request);
+                to_app.send(request.clone());
             }
         })));
         let to_app = requests.clone();
@@ -106,7 +101,7 @@ fn draw(light: Light) -> anyhow::Result<Icon> {
     let light = match light {
         Light::Off => None,
         Light::On => Some(theme::GREEN),
-        Light::Waiting => Some(theme::YELLOW),
+        Light::Waiting | Light::Warning => Some(theme::YELLOW),
         Light::Failed => Some(theme::RED),
     };
     let color_at = |point| {

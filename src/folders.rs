@@ -1,3 +1,5 @@
+//! Where files are.
+
 use std::{
     env,
     path::{Path, PathBuf},
@@ -19,6 +21,10 @@ pub fn data() -> anyhow::Result<PathBuf> {
     Ok(home()?.join(".config").join("ssh-tunnel-manager"))
 }
 
+pub fn tunnels(data: &Path) -> PathBuf {
+    data.join("tunnels.toml")
+}
+
 pub fn log(data: &Path) -> PathBuf {
     data.join("log")
 }
@@ -32,4 +38,9 @@ pub fn ssh_config() -> anyhow::Result<PathBuf> {
 pub fn ssh() -> PathBuf {
     let windows = env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
     Path::new(&windows).join(r"System32\OpenSSH\ssh.exe")
+}
+
+/// Holds the path of the app, so that other programs can start it.
+pub fn app_path(data: &Path) -> PathBuf {
+    data.join("app-path")
 }

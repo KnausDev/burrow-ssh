@@ -2,8 +2,9 @@ use std::path::Path;
 
 use eframe::egui::{Pos2, RichText, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo};
 
+use ssh_tunnel_manager::folders;
+
 use super::{Action, form::header, theme};
-use crate::system::folders;
 
 pub fn show(ui: &mut Ui, dir: &Path, autostart: bool, error: Option<&str>) -> Option<Action> {
     let areas = theme::divide(ui);

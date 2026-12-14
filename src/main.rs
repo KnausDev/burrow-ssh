@@ -9,9 +9,12 @@ mod system;
 use std::{env, process::ExitCode};
 
 use anyhow::Context;
-use ssh_tunnel_manager::askpass::{self, Prompt};
+use ssh_tunnel_manager::{
+    askpass::{self, Prompt},
+    folders,
+};
 
-use crate::system::{folders, instance::Instance};
+use crate::system::instance::Instance;
 
 fn main() -> ExitCode {
     // ssh starts this same program to ask for a password.

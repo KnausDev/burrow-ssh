@@ -26,6 +26,18 @@ cargo build --release
 
 The program is `target\release\ssh-tunnel-manager.exe`. A click on its tray icon opens the window, a right click the menu.
 
+## Command Palette and its Dock
+
+With [PowerToys Command Palette](https://learn.microsoft.com/windows/powertoys/command-palette/overview) you can switch tunnels without opening the window. The extension only talks to the app, and starts it if needed.
+
+1. Start the app once, so that the extension knows where it is.
+2. Turn on Developer Mode in Windows settings. The extension is not signed, and Windows refuses it otherwise.
+3. Run `command-palette\install.ps1` in PowerShell 7.
+
+In the palette, look for "SSH Tunnels". In the Dock, choose to edit it and add "SSH Tunnels" for all tunnels, or a single one by its name. A click turns a tunnel on or off.
+
+`Get-AppxPackage KnausDev.SshTunnelManager.CommandPalette | Remove-AppxPackage` removes the extension.
+
 ## Keys
 
 | Key | In the list | On other pages |
@@ -41,6 +53,7 @@ Everything is in `%USERPROFILE%\.config\ssh-tunnel-manager`:
 
 - `tunnels.toml`: your tunnels. The app reads it when it starts.
 - `state.toml`: which tunnels were on, so that they start again with the app.
+- `app-path`: where the program is, for the Command Palette extension.
 - `log`: output of ssh and state changes for the last seven days. It has host names in it, but no passwords.
 
 ```toml
@@ -61,5 +74,7 @@ to = "db.internal:5432"
 ## Code
 
 The library in `src` is the core and has no user interface: `manager` holds all tunnels, `supervisor` keeps one ssh process alive, `ssh` builds its arguments and reads its output, `askpass` answers its questions. The tray app is in `src/app`, and what it needs from Windows in `src/system`.
+
+`remote` lets other programs of the same user see and switch the tunnels, through a named pipe. The Command Palette extension in `command-palette` uses it. Its interfaces are generated from `Microsoft.CommandPalette.Extensions.winmd`, which is part of [PowerToys](https://github.com/microsoft/PowerToys) and under the MIT license.
 
 `cargo run --example run -- tunnels.toml 30` runs tunnels from a file in the terminal for 30 seconds.

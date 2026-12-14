@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     askpass::Prompt,
     config::{Config, ConfigError, Tunnel},
+    folders,
     ssh::Failure,
     supervisor::{Paths, Status, Supervisor},
 };
@@ -55,7 +56,7 @@ impl Manager {
         paths: Paths,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, ConfigError> {
-        let config_path = dir.join("tunnels.toml");
+        let config_path = folders::tunnels(dir);
         let config = Config::load(&config_path)?;
         let state_path = dir.join("state.toml");
         // Losing this file only means that no tunnel is restored.

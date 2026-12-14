@@ -6,7 +6,12 @@ use eframe::egui::{
     Align, Align2, Color32, Frame, Id, Key, Label, Layout, Pos2, Rect, RichText, Role, ScrollArea,
     Sense, Stroke, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
 };
-use ssh_tunnel_manager::{config::Tunnel, manager::Manager, ssh_config::Host, supervisor::Status};
+use ssh_tunnel_manager::{
+    config::Tunnel,
+    manager::Manager,
+    ssh_config::Host,
+    supervisor::{Light, Status},
+};
 
 use super::{
     Action,
@@ -23,32 +28,12 @@ pub struct List {
     wants_focus: bool,
 }
 
-/// Is the switch on? A failed tunnel counts as off, so a click tries again.
-pub fn is_active(status: &Status) -> bool {
-    !matches!(status, Status::Off | Status::Failed(_))
-}
-
 fn color(status: &Status) -> Color32 {
-    match status {
-        Status::Off => theme::GRAY,
-        Status::On { warning: None } => theme::GREEN,
-        Status::Connecting | Status::Reconnecting { .. } | Status::On { warning: Some(_) } => {
-            theme::YELLOW
-        }
-        Status::Failed(_) => theme::RED,
-    }
-}
-
-fn describe(status: &Status) -> String {
-    match status {
-        Status::Off => "Off".to_owned(),
-        Status::Connecting => "Connecting".to_owned(),
-        Status::On { warning: None } => "On".to_owned(),
-        Status::On {
-            warning: Some(reason),
-        } => format!("On, destination: {reason}"),
-        Status::Reconnecting { reason, .. } => format!("{reason}, retrying"),
-        Status::Failed(reason) => reason.to_string(),
+    match status.light() {
+        Light::Off => theme::GRAY,
+        Light::On => theme::GREEN,
+        Light::Waiting | Light::Warning => theme::YELLOW,
+        Light::Failed => theme::RED,
     }
 }
 
@@ -206,7 +191,7 @@ impl List {
         let size = Vec2::new(ui.available_width(), ROW);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         response.widget_info(|| {
-            WidgetInfo::selected(Role::Switch, true, is_active(status), &tunnel.name)
+            WidgetInfo::selected(Role::Switch, true, status.is_active(), &tunnel.name)
         });
         if scroll_here {
             response.scroll_to_me(None);
@@ -240,7 +225,7 @@ impl List {
             theme::regular(15.0),
             theme::TEXT,
         );
-        let text = format!("localhost:{}  ·  {}", tunnel.local_port, describe(status));
+        let text = format!("localhost:{}  ·  {}", tunnel.local_port, status);
         theme::line(
             painter,
             state,
@@ -252,7 +237,7 @@ impl List {
         theme::switch(
             painter,
             Pos2::new(rect.right() - 34.0, y),
-            is_active(status),
+            status.is_active(),
         );
         theme::focus_ring(ui, &response);
         response.clicked()
@@ -268,7 +253,7 @@ fn details(ui: &mut Ui, tunnel: &Tunnel, status: &Status, hosts: &[Host]) {
     let name = RichText::new(&tunnel.name).font(theme::bold(18.0));
     ui.add(Label::new(name).truncate());
     ui.label(
-        RichText::new(describe(status))
+        RichText::new(status.to_string())
             .font(theme::regular(13.0))
             .color(color(status)),
     );
