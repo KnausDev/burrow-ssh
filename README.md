@@ -46,7 +46,7 @@ Everything is in `%USERPROFILE%\.config\ssh-tunnel-manager`:
 [[tunnel]]
 name = "database"
 local_port = 15432
-via = ["bastion", "me@192.0.2.10:2222"]
+via = ["bastion", "me@inner.example.com:2222"]
 to = "db.internal:5432"
 ```
 

@@ -68,23 +68,51 @@ fn parse(text: &str) -> Vec<Host> {
 mod tests {
     use super::*;
 
+    fn host(alias: &str, address: Option<&str>) -> Host {
+        Host {
+            alias: alias.to_owned(),
+            address: address.map(str::to_owned),
+        }
+    }
+
     #[test]
-    fn lists_hosts_and_skips_patterns() {
-        let text = "# Host old\nHost bastion build\n  HostName 192.0.2.1\nhost=git\n\
-                    Host *\n HostName 192.0.2.9\nHost *.lan !x\nHost bastion # again\n\
-                    HostName 192.0.2.2\nMatch host bastion\nHostName 192.0.2.8\n";
-        let found: Vec<_> = parse(text)
-            .into_iter()
-            .map(|host| (host.alias, host.address))
-            .collect();
-        let address = |text: &str| Some(text.to_owned());
+    fn one_block_can_name_several_hosts() {
+        let text = "
+            Host bastion build
+                HostName gate.example.com
+            host=git
+        ";
         assert_eq!(
-            found,
+            parse(text),
             [
-                ("bastion".to_owned(), address("192.0.2.1")),
-                ("build".to_owned(), address("192.0.2.1")),
-                ("git".to_owned(), None),
+                host("bastion", Some("gate.example.com")),
+                host("build", Some("gate.example.com")),
+                host("git", None),
             ]
         );
+    }
+
+    #[test]
+    fn patterns_comments_and_match_blocks_are_not_hosts() {
+        let text = "
+            # Host old
+            Host * !secret *.lan
+                HostName pattern.example.com
+            Host bastion # the way in
+            Match host bastion
+                HostName match.example.com
+        ";
+        assert_eq!(parse(text), [host("bastion", None)]);
+    }
+
+    #[test]
+    fn the_first_address_wins() {
+        let text = "
+            Host bastion
+                HostName first.example.com
+            Host bastion
+                HostName second.example.com
+        ";
+        assert_eq!(parse(text), [host("bastion", Some("first.example.com"))]);
     }
 }

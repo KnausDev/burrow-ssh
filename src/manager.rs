@@ -235,7 +235,7 @@ mod tests {
             name: name.into(),
             local_port: 15432,
             via: vec!["bastion".parse().unwrap()],
-            to: "192.0.2.5:5432".parse().unwrap(),
+            to: "db.example.com:5432".parse().unwrap(),
         }
     }
 

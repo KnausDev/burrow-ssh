@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn finds_the_user_in_both_prompt_styles() {
-        assert_eq!(user_in("bob@192.0.2.1's password:"), "bob@192.0.2.1");
+        assert_eq!(user_in("bob@example.com's password:"), "bob@example.com");
         assert_eq!(user_in("(bob@host) Password:"), "bob@host");
         assert_eq!(user_in("Enter passphrase for key 'x':"), "ssh");
     }

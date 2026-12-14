@@ -391,8 +391,12 @@ mod tests {
         Fields {
             name: " staging ".into(),
             local_port: "18080".into(),
-            via: vec!["bastion".into(), " ".into(), "me@198.51.100.15:2222".into()],
-            host: "203.0.113.40".into(),
+            via: vec![
+                "bastion".into(),
+                " ".into(),
+                "me@inner.example.com:2222".into(),
+            ],
+            host: "app.example.com".into(),
             port: "80".into(),
         }
     }
@@ -402,7 +406,7 @@ mod tests {
         let tunnel = fields().parse().unwrap();
         assert_eq!(tunnel.name, "staging");
         assert_eq!(tunnel.via.len(), 2);
-        assert_eq!(tunnel.to.to_string(), "203.0.113.40:80");
+        assert_eq!(tunnel.to.to_string(), "app.example.com:80");
     }
 
     #[test]

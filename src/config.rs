@@ -201,8 +201,8 @@ mod tests {
         [[tunnel]]
         name = "staging"
         local_port = 18080
-        via = ["bastion", "user@198.51.100.15:2222"]
-        to = "203.0.113.40:80"
+        via = ["bastion", "user@inner.example.com:2222"]
+        to = "app.example.com:80"
     "#;
 
     #[test]

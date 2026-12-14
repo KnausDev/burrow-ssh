@@ -150,7 +150,7 @@ mod tests {
             name: "t".into(),
             local_port: 15432,
             via: via.iter().map(|hop| hop.parse().unwrap()).collect(),
-            to: "192.0.2.5:5432".parse().unwrap(),
+            to: "db.example.com:5432".parse().unwrap(),
         }
     }
 
@@ -160,7 +160,7 @@ mod tests {
         assert!(!args.contains(&"-J".to_owned()));
         assert!(args.ends_with(&[
             "-L".into(),
-            "127.0.0.1:15432:192.0.2.5:5432".into(),
+            "127.0.0.1:15432:db.example.com:5432".into(),
             "bastion".into()
         ]));
     }
