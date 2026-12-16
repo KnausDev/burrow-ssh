@@ -10,6 +10,7 @@ name = "ssh-tunnel-manager"
 version = "0.1.0"
 edition = "2024"
 description = "SSH tunnels with jump hosts, controlled from the Windows tray"
+license = "MIT"
 publish = false
 
 [lints]

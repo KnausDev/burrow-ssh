@@ -3,6 +3,7 @@ name = "ssh-tunnel-manager-command-palette"
 version = "0.1.0"
 edition = "2024"
 description = "SSH Tunnel Manager in the PowerToys Command Palette and its Dock"
+license = "MIT"
 publish = false
 
 [lints]

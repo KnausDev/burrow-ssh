@@ -97,3 +97,7 @@ The library in `src` is the core and has no user interface: `manager` holds all 
 `remote` lets other programs of the same user see and switch the tunnels, through a named pipe. The Command Palette extension in `command-palette` uses it. Its interfaces are generated from `Microsoft.CommandPalette.Extensions.winmd`, which is part of [PowerToys](https://github.com/microsoft/PowerToys) and under the MIT license.
 
 `cargo run --example run -- tunnels.toml 30` runs tunnels from a file in the terminal for 30 seconds.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party parts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
