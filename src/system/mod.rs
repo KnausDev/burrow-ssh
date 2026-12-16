@@ -3,6 +3,7 @@
 pub mod autostart;
 pub mod instance;
 pub mod notification;
+pub mod package;
 
 use std::{fs, path::Path};
 
@@ -51,7 +52,7 @@ pub fn show_error(message: &str) {
         MessageBoxW(
             None,
             &HSTRING::from(message),
-            w!("SSH Tunnel Manager"),
+            w!("Burrow SSH"),
             MB_OK | MB_ICONERROR,
         );
     }

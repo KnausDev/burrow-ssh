@@ -47,7 +47,7 @@ impl Tray {
             }
         }));
 
-        let shown = (Light::Off, "SSH Tunnel Manager".to_owned());
+        let shown = (Light::Off, "Burrow SSH".to_owned());
         let icon = TrayIconBuilder::new()
             .with_icon(draw(shown.0)?)
             .with_tooltip(&shown.1)

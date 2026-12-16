@@ -47,6 +47,7 @@ fn run() -> anyhow::Result<()> {
     };
     let dir = folders::data()?;
     let _log = system::start_log(&dir).context("can't write the log")?;
-    let hidden = env::args().any(|arg| arg == system::autostart::HIDDEN);
+    let hidden = env::args().any(|arg| arg == system::autostart::HIDDEN)
+        || system::package::started_with_windows();
     app::run(dir, instance, hidden)
 }

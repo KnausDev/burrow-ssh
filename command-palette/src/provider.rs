@@ -19,7 +19,7 @@ use crate::{
     parts::{self, Icon, ItemsHandler, PropHandler},
 };
 
-const NAME: &str = "SSH Tunnel Manager";
+const NAME: &str = "Burrow SSH";
 
 #[implement(
     ICommandProvider4,

@@ -1,10 +1,10 @@
 //! The connection to the app that runs the tunnels.
 
 use std::{
-    fs, io,
+    env, fs, io,
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
-    thread,
+    process, thread,
     time::Duration,
 };
 
@@ -30,6 +30,8 @@ use windows_core::PWSTR;
 /// `PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE`, which the
 /// `windows` crate doesn't have.
 static BREAKAWAY: u32 = 1;
+/// Starts the app without its window.
+const HIDDEN: &str = "--hidden";
 const RETRY: Duration = Duration::from_secs(2);
 
 /// Reports the state of the tunnels now and after every change, for ever.
@@ -69,10 +71,19 @@ pub fn send(command: Command) -> anyhow::Result<()> {
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     match remote::send(&command) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        result => return result.context("SSH Tunnel Manager does not answer"),
+        result => return result.context("Burrow SSH does not answer"),
     }
-    let exe = installed()?;
-    start(&exe).with_context(|| format!("Can't start {}", exe.display()))?;
+    match packaged() {
+        Some(exe) => process::Command::new(&exe)
+            .arg(HIDDEN)
+            .spawn()
+            .map(drop)
+            .with_context(|| format!("Can't start {}", exe.display()))?,
+        None => {
+            let exe = installed()?;
+            start(&exe).with_context(|| format!("Can't start {}", exe.display()))?;
+        }
+    }
     // Starting takes a moment, and Command Palette should not wait for it.
     thread::spawn(move || {
         for _ in 0..40 {
@@ -85,13 +96,22 @@ pub fn send(command: Command) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The app writes down where it is every time it starts.
+/// In the package from the Microsoft Store the app is right next to us. Started
+/// from here it stays in the package, which it needs.
+fn packaged() -> Option<PathBuf> {
+    let exe = env::current_exe()
+        .ok()?
+        .with_file_name("ssh-tunnel-manager.exe");
+    exe.is_file().then_some(exe)
+}
+
+/// Otherwise the app writes down where it is every time it starts.
 fn installed() -> anyhow::Result<PathBuf> {
     let path = fs::read_to_string(folders::app_path(&folders::data()?))
-        .context("Start SSH Tunnel Manager once, then this will work")?;
+        .context("Start Burrow SSH once, then this will work")?;
     let path = PathBuf::from(path);
     if !path.is_file() {
-        bail!("SSH Tunnel Manager is no longer at {}", path.display());
+        bail!("Burrow SSH is no longer at {}", path.display());
     }
     Ok(path)
 }
@@ -102,7 +122,7 @@ fn start(exe: &Path) -> windows_core::Result<()> {
     let mut command_line: Vec<u16> = [u16::from(b'"')]
         .into_iter()
         .chain(exe.as_os_str().encode_wide())
-        .chain("\" --hidden\0".encode_utf16())
+        .chain(format!("\" {HIDDEN}\0").encode_utf16())
         .collect();
     let mut size = 0;
     // SAFETY: every pointer is to a local that outlives the calls, the list

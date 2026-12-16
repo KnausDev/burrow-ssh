@@ -24,6 +24,8 @@ Copy-Item (Join-Path $PSScriptRoot 'package\*') $package -Recurse -Force
 # Windows needs it to pass our objects to Command Palette.
 Copy-Item (Join-Path $PSScriptRoot 'metadata\*.winmd') $package -Force
 
+# The Store package has the same extension, which would show up twice.
+Get-AppxPackage KnausDev.BurrowSSH | Remove-AppxPackage
 Add-AppxPackage -Register (Join-Path $package 'AppxManifest.xml')
 # What it already shows still points to the program that has just ended.
 Write-Host 'Installed. If Command Palette was open, run "Reload Command Palette extensions" in it.'

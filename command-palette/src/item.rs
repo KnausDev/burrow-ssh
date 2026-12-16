@@ -205,7 +205,7 @@ pub enum Action {
 impl Action {
     fn name(self) -> HSTRING {
         match self {
-            Self::OpenApp => "Open SSH Tunnel Manager",
+            Self::OpenApp => "Open Burrow SSH",
             Self::ToggleAppHere => "SSH Tunnels",
             Self::StopAll => "Turn all tunnels off",
         }

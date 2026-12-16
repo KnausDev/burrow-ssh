@@ -112,7 +112,7 @@ struct App {
 pub fn run(dir: PathBuf, instance: Instance, hidden: bool) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_title("SSH Tunnel Manager")
+            .with_title("Burrow SSH")
             .with_inner_size(SIZE)
             .with_resizable(false)
             .with_decorations(false)

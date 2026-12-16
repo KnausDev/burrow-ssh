@@ -1,4 +1,4 @@
-# SSH Tunnel Manager
+# Burrow SSH
 
 SSH tunnels with jump hosts for Windows, controlled from the tray.
 
@@ -46,7 +46,18 @@ In the Dock, choose to edit it and add what you like:
 
 `Get-AppxPackage KnausDev.SshTunnelManager.CommandPalette | Remove-AppxPackage` removes the extension.
 
-## Keys
+## Microsoft Store package
+
+The app and the Command Palette extension go into one MSIX package. Command Palette finds the extension by itself once the package is installed.
+
+```powershell
+.\package\build.ps1
+```
+
+This builds `target\package\BurrowSSH_<version>_x64.msix` for upload in Partner Center. The identity in `package\AppxManifest.xml` is the one Partner Center gives the product, and the Store signs the package. `.\package\build.ps1 -Install` registers the same files for the current user instead, which needs Developer Mode. It replaces the extension from `install.ps1`.
+
+`package\assets.py` draws the pictures. The version comes from `Cargo.toml`.
+
 
 | Key | In the list | On other pages |
 | --- | --- | --- |

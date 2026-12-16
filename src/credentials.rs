@@ -76,7 +76,7 @@ pub fn ask(question: &str, may_save: bool) -> anyhow::Result<Option<Entered>> {
     let info = CREDUI_INFOW {
         cbSize: size_of::<CREDUI_INFOW>() as u32,
         pszMessageText: windows::core::PCWSTR(message.as_ptr()),
-        pszCaptionText: w!("SSH Tunnel Manager"),
+        pszCaptionText: w!("Burrow SSH"),
         ..Default::default()
     };
     // The dialog always has a user name field. ssh already knows the user, so
@@ -197,7 +197,7 @@ pub fn confirm(question: &str) -> bool {
         MessageBoxW(
             None,
             &HSTRING::from(question),
-            w!("SSH Tunnel Manager"),
+            w!("Burrow SSH"),
             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST,
         )
     };
